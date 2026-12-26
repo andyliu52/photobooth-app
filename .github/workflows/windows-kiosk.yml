@@ -1,0 +1,27 @@
+name: windows kiosk
+
+on:
+  push:
+    paths: ["extras/windows-kiosk/**", ".github/workflows/windows-kiosk.yml"]
+  pull_request:
+    paths: ["extras/windows-kiosk/**", ".github/workflows/windows-kiosk.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  install-and-recover:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Install, break and uninstall the kiosk
+        shell: powershell # the Windows PowerShell 5.1 that Windows 11 comes with
+        run: .\extras\windows-kiosk\tests\Test-Kiosk.ps1 -ScreenshotPath "$env:RUNNER_TEMP\kiosk.png"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: kiosk-screenshot
+          path: ${{ runner.temp }}/kiosk.png
+          if-no-files-found: ignore
