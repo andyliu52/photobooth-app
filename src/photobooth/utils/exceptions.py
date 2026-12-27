@@ -34,3 +34,7 @@ class ShareCommandError(RuntimeError):
 
 class BackendNotRunning(Exception):
     pass
+
+
+class PaymentRequiredError(Exception):
+    """The booth is locked or the paid session does not include this. The message can be shown to guests."""
