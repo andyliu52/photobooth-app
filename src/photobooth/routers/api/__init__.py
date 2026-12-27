@@ -2,11 +2,12 @@
 
 from fastapi import APIRouter
 
-from . import acquisition, actions, config, filter, mediacollection, processing, share, sse, system
+from . import acquisition, actions, backgrounds, config, filter, mediacollection, processing, share, sse, system
 
 __all__ = [
     "actions",
     "acquisition",  # refers to the 'acquisition.py' file
+    "backgrounds",
     "config",  # refers to the 'config.py' file
     "mediacollection",
     "processing",
@@ -19,6 +20,7 @@ __all__ = [
 router = APIRouter(prefix="/api")
 router.include_router(actions.router)
 router.include_router(acquisition.router)
+router.include_router(backgrounds.router)
 router.include_router(config.router)
 router.include_router(mediacollection.router)
 router.include_router(processing.router)

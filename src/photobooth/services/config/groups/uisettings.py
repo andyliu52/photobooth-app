@@ -112,6 +112,12 @@ class GroupUiSettings(BaseModel):
         description="Text/HTML displayed on the home screen.",
     )
 
+    background_picker_enable: bool = Field(
+        title="Let Guests Choose a Background",
+        default=True,
+        description="Ask guests for a scene before the photo and replace the real background with it. The scenes are the images in the folder userdata/backgrounds and the file name is shown to guests. Without images nothing is asked.",
+    )
+
     TAKEPIC_MSG_TIME: float = Field(
         title="Message Lead Time (s)",
         default=0.5,

@@ -3,10 +3,11 @@ import tracemalloc
 from collections.abc import Generator
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image
 
-from photobooth.utils.rembg.rembg import remove
+from photobooth.utils.rembg.rembg import clean_edges, remove
 from photobooth.utils.rembg.session_factory import new_session
 from photobooth.utils.rembg.sessions import sessions_names
 from photobooth.utils.rembg.sessions.base import BaseSession
@@ -48,3 +49,19 @@ def test_pilgram_memconsumption(_session: BaseSession):
     logger.info(f"Peak memory usage = {peak_mib:.2f} MiB")
 
     assert peak_mib < 100  # Set reasonable memory threshold
+
+
+def test_clean_edges_removes_old_background():
+    """a dark person on a white wall: the half transparent edge must get darker, everything else stays the same."""
+    pixels = np.full((800, 1200, 3), 255, np.uint8)
+    pixels[:, :600] = 20
+    pixels[:, 600:612] = 137  # half person, half wall
+    mask = np.zeros((800, 1200), np.uint8)
+    mask[:, :600] = 255
+    mask[:, 600:612] = 128
+
+    result = np.asarray(clean_edges(Image.fromarray(pixels), Image.fromarray(mask)))
+
+    assert result[400, 606].max() < 90
+    assert (result[:, :600] == 20).all()
+    assert (result[:, 612:] == 255).all()

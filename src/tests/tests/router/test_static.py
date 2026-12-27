@@ -56,3 +56,12 @@ def test_index_loads_fullscreen_button(client: TestClient):
     response = client.get("../fullscreen-button.js")
     assert response.status_code == 200
     assert "javascript" in response.headers["content-type"]
+
+
+def test_index_loads_background_picker(client: TestClient):
+    response = client.get("../")
+    assert response.text.count('src="/background-picker.js"') == 1
+
+    response = client.get("../background-picker.js")
+    assert response.status_code == 200
+    assert "javascript" in response.headers["content-type"]
