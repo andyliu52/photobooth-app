@@ -8,7 +8,8 @@ import json
 import sys
 from pathlib import Path
 
-GUEST_BUTTONS = {"Photo4x6", "Strip2x6", "Photo6x8", "Print001", "Copies01"}
+GUEST_BUTTONS = {"Photo4x6", "Strip2x6", "Photo6x8", "Print001"}
+MAX_PRINTS = 4
 HOME = '<div class="gg"><div class="gg-logo"><b>gugu</b><span>gifts</span></div><h1>Smile! Pick a print to&nbsp;start.</h1></div>'
 EMPTY = (
     '<div class="fixed-center text-center"><div class="gg-logo" style="font-size:7vw"><b>gugu</b><span>gifts</span></div>'
@@ -26,6 +27,8 @@ def apply_look(config):
         GALLERY_EMPTY_MSG=EMPTY,
         show_admin_on_frontpage=True,
         admin_button_invisible=True,
+        gallery_show_download=False,
+        gallery_show_filter=False,
     )
     ui["livestream_frameoverlay"]["enable"] = False
 
@@ -34,6 +37,14 @@ def apply_look(config):
         raise SystemExit(f"These buttons are not in this config, nothing changed: {sorted(missing)}")
     for button in config["triggers"]["buttons"]:
         button["enabled"] = button["action_id"] in GUEST_BUTTONS
+        if button["action_id"] == "Print001":
+            button["title"] = "Print"
+
+    # The app then asks guests for 1 to 4 prints.
+    printing = next(a for a in config["share"]["actions"] if a["id"] == "Print001")["processing"]
+    printing["ask_user_for_parameter_input"] = False
+    copies = next(p for p in printing["parameters"] if p["key"] == "copies")
+    copies.update(valid_min="1", valid_max=str(MAX_PRINTS))
 
     strip = next(c for c in config["actions"]["collage"] if c["id"] == "Strip2x6")["processing"]
     strip["canvas_fill_background_enable"] = True

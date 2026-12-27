@@ -6,7 +6,7 @@ A backup of the look of the Gugu Gifts booth. The app does not load these files 
 | --- | --- |
 | `userdata/private.css` | Colors, fonts and the layout of the start screen, for any window size |
 | `userdata/gugugifts/` | The fonts Jost and Playfair Display (SIL Open Font License) and the logo for the photo strip |
-| `apply_look.py` | Changes the app settings: start screen text, colors, guest buttons, invisible admin button and the logo on the strip. The 4x6 and 6x8 photos have no logo. It also removes the demo look from the hidden "Image" action |
+| `apply_look.py` | Changes the app settings: start screen text, colors, guest buttons (Delete, Print with 1 to 4 prints, and Retake below a photo), invisible admin button and the logo on the strip. The 4x6 and 6x8 photos have no logo. It also removes the demo look from the hidden "Image" action |
 | `make_strip_logo.py` | Draws `strip_logo.png` again, for example after changing the text |
 
 ## Restore it

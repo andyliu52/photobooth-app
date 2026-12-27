@@ -45,8 +45,9 @@ ACTION_TO_MODEL: Mapping[ActionType, type[JobModelType]] = {
 
 
 class DbListenter:
-    def __init__(self, mediacollection_service: MediacollectionService):
+    def __init__(self, mediacollection_service: MediacollectionService, replaces: UUID | None = None):
         self._mediacollection_service = mediacollection_service
+        self._replaces = replaces
 
     def on_exit_state(self, source: State, target: State, model: JobModelBase):
         if source.id == ProcessingMachine.completed.id:
@@ -55,6 +56,18 @@ class DbListenter:
 
                 for items in model._result_mediaitems:
                     self._mediacollection_service.add_item(items)  # and to the db.
+
+                if self._replaces:
+                    self._delete_replaced(self._replaces)
+
+    def _delete_replaced(self, item_id: UUID):
+        """Delete the photo that was taken again, with the single captures it was made of. The new one is safe already, so never fail."""
+        try:
+            replaced = self._mediacollection_service.get_item(item_id, False)
+            for item in self._mediacollection_service.get_items_relto_job(replaced.job_identifier):
+                self._mediacollection_service.delete_item(item)
+        except Exception as exc:
+            logger.warning(f"could not delete the replaced photo {item_id}, error: {exc}")
 
 
 class PluginEventHooks:
@@ -253,8 +266,12 @@ class ProcessingService(BaseService):
                 client=client,
             )
 
-    def trigger_action(self, action_id: ConfigId, background: Path | None = None):
-        """Start a job. If a background image is given, it replaces the real background of the photos."""
+    def trigger_action(self, action_id: ConfigId, background: Path | None = None, replaces: UUID | None = None):
+        """Start a job.
+
+        If a background image is given, it replaces the real background of the photos.
+        If replaces is given, that mediaitem is deleted once the new one is saved. It stays if the job fails or is aborted.
+        """
         action_type, action = appconfig.resolve_action(action_id)
         if action_type == "share":
             raise UnknownActionError(action_id)
@@ -274,7 +291,7 @@ class ProcessingService(BaseService):
             )
             jobmodel._status_sm.add_listener(FrontendNotifierEventHooks())
             jobmodel._status_sm.add_listener(PluginEventHooks())
-            jobmodel._status_sm.add_listener(DbListenter(self._mediacollection_service))
+            jobmodel._status_sm.add_listener(DbListenter(self._mediacollection_service, replaces))
 
             logger.info(f"trigger {action_type=}, {action_id=}, starting job model: {jobmodel=}")
             self._workflow_jobmodel = jobmodel

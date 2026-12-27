@@ -1,4 +1,5 @@
 import logging
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 
@@ -13,9 +14,9 @@ router = APIRouter(prefix="/actions", tags=["actions"])
 
 
 @router.get("/{action_id}")
-def api_trigger_model(action_id: ConfigId, background: str | None = None):
+def api_trigger_model(action_id: ConfigId, background: str | None = None, replaces: UUID | None = None):
     try:
-        container.processing_service.trigger_action(action_id, find_background(background) if background else None)
+        container.processing_service.trigger_action(action_id, find_background(background) if background else None, replaces)
 
     except UnknownActionError as exc:
         raise HTTPException(status_code=404, detail="Unknown action ID") from exc

@@ -58,6 +58,16 @@ def test_index_loads_fullscreen_button(client: TestClient):
     assert "javascript" in response.headers["content-type"]
 
 
+def test_index_loads_photo_buttons_before_background_picker(client: TestClient):
+    response = client.get("../")
+    assert response.text.count('src="/photo-buttons.js"') == 1
+    assert response.text.index("/photo-buttons.js") < response.text.index("/background-picker.js")
+
+    response = client.get("../photo-buttons.js")
+    assert response.status_code == 200
+    assert "javascript" in response.headers["content-type"]
+
+
 def test_index_loads_background_picker(client: TestClient):
     response = client.get("../")
     assert response.text.count('src="/background-picker.js"') == 1
