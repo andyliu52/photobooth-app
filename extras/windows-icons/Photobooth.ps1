@@ -11,11 +11,13 @@ Folder that contains .venv, config and media. Default: the repository this scrip
 #>
 param(
     [Parameter(Mandatory)][ValidateSet('Install', 'Start', 'Stop')][string]$Action,
-    [string]$AppDir = (Join-Path $PSScriptRoot '..\..'),
+    [string]$AppDir,
     [int]$Port = 8000
 )
 $ErrorActionPreference = 'Stop'
 
+# Windows PowerShell 5.1 does not know $PSScriptRoot yet in the default value of a parameter.
+if (-not $AppDir) { $AppDir = Join-Path $PSScriptRoot '..\..' }
 $AppDir = (Resolve-Path -LiteralPath $AppDir).Path.TrimEnd('\')
 $appExe = Join-Path $AppDir '.venv\Scripts\photobooth.exe'
 $installDir = Join-Path $env:LOCALAPPDATA 'Photobooth'
