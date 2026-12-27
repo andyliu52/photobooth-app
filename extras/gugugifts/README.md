@@ -52,4 +52,7 @@ The booth can stay locked until a guest types the number of a paid Square receip
 Optional: a line `OVERRIDE_CODE=<6 to 8 letters or numbers>` in `payment.env` gives staff a reusable code. It is typed like a receipt
 number, works without internet and opens the booth for any size and number of prints until it locks again. Capital and small letters are the same.
 
+The same page lists reusable test codes. They open the booth like a purchase, with the same limits, but nothing is printed.
+A code goes on where you left it and starts over once it is used up. The photos are real, so they are kept and uploaded like any other.
+
 One session is one print and up to three tries. The counters are kept on the booth, so they survive a restart.

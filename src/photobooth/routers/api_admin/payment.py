@@ -25,3 +25,13 @@ def api_create_staff_codes(request: NewStaffCodes):
 @router.delete("/staffcodes", status_code=status.HTTP_204_NO_CONTENT)
 def api_delete_unused_staff_codes():
     payment_service.delete_unused_staff_codes()
+
+
+@router.get("/testcodes")
+def api_get_test_codes():
+    return payment_service.list_test_codes()
+
+
+@router.post("/testcodes/restart", status_code=status.HTTP_204_NO_CONTENT)
+def api_restart_tests():
+    payment_service.restart_tests()
