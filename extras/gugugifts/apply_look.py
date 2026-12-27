@@ -40,6 +40,18 @@ def apply_look(config):
     strip["canvas_fill_background_color"] = "#faf7f2"
     strip["canvas_img_front_enable"] = True
     strip["canvas_img_front_file"] = "userdata/gugugifts/strip_logo.png"
+
+    for action_id, logo in (("Photo4x6", "photo_4x6_logo.png"), ("Photo6x8", "photo_6x8_logo.png")):
+        photo = next(c for c in config["actions"]["collage"] if c["id"] == action_id)["processing"]
+        photo["canvas_img_front_enable"] = True
+        photo["canvas_img_front_file"] = f"userdata/gugugifts/{logo}"
+
+    # The app's own "Image" action comes with a demo background, frame and text. Guests don't see its button.
+    for action in config["actions"]["image"]:
+        if action["id"] == "Image001":
+            action["processing"].update(remove_background=False, img_background_enable=False, elements_enable=False)
+            action["processing"]["img_frame"]["enable"] = False
+            action["processing"]["watermark"].update(enable=True, image="userdata/gugugifts/photo_4x6_logo.png", fill_method="cover")
     return config
 
 
