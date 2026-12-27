@@ -1,0 +1,24 @@
+name: windows icons
+
+on:
+  push:
+    paths: ["extras/windows-icons/**", ".github/workflows/windows-icons.yml"]
+  pull_request:
+    paths: ["extras/windows-icons/**", ".github/workflows/windows-icons.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  open-and-stop:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+      - run: uv sync --no-dev
+      - name: Open and stop the app with the desktop icons
+        shell: powershell # the Windows PowerShell 5.1 that Windows 11 comes with
+        run: .\extras\windows-icons\tests\Test-Icons.ps1
