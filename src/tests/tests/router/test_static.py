@@ -46,3 +46,13 @@ def test_private_css(client: TestClient):
     assert Path(USERDATA_PATH, "private.css").exists()
     assert response.status_code == 200
     assert response.text.strip() == TEST_STRING
+
+
+def test_index_loads_fullscreen_button(client: TestClient):
+    response = client.get("../")
+    assert response.status_code == 200
+    assert response.text.count('src="/fullscreen-button.js"') == 1
+
+    response = client.get("../fullscreen-button.js")
+    assert response.status_code == 200
+    assert "javascript" in response.headers["content-type"]

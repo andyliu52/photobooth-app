@@ -4,7 +4,7 @@ Starts or stops photobooth-app from desktop icons on Windows.
 
 .PARAMETER Action
 Install: put the "Photobooth" and "Stop Photobooth" icons on the desktop.
-Start: start the app if it is not running yet, then open it in Microsoft Edge.
+Start: start the app if it is not running yet, then open it in a window of its own (Microsoft Edge in app mode).
 Stop: close the app the way Ctrl+C does, so that it releases the camera.
 .PARAMETER AppDir
 Folder that contains .venv, config and media. Default: the repository this script is in.
@@ -91,7 +91,8 @@ function Start-App {
             Start-Sleep -Milliseconds 500
         }
     }
-    Start-Process 'msedge.exe' -ArgumentList "--new-window $url"
+    # App mode: a window of its own, without tabs and address bar.
+    Start-Process 'msedge.exe' -ArgumentList "--app=$url"
 }
 
 function Stop-App {

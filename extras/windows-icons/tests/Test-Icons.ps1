@@ -29,8 +29,10 @@ Assert-Soon 'icons are on the desktop' { (Test-Path "$desktop\Photobooth.lnk") -
 foreach ($round in 1, 2) {
     Invoke-Item "$desktop\Photobooth.lnk"
     Assert-Soon "round ${round}: app answers" { Test-App } 120
-    Assert-Soon "round ${round}: Edge opened the page" { Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -like '*127.0.0.1:8000*' }
+    Assert-Soon "round ${round}: Edge opened the page" { Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -like '*--app=http://127.0.0.1:8000/*' }
     Assert-Soon "round ${round}: Edge is connected to the app" { Get-NetTCPConnection -RemotePort 8000 -State Established -ErrorAction SilentlyContinue }
+
+    Assert-Soon "round ${round}: the booth has its own window" { Get-Process msedge | Where-Object MainWindowTitle -like '*Photobooth*' }
 
     $listener = (Get-Listener).OwningProcess
     Invoke-Item "$desktop\Photobooth.lnk"
