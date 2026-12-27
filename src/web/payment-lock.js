@@ -16,6 +16,7 @@
   let code = '';
   let busy = false;
   let lastTouch = 0;
+  const printed = new Set(); // ids of photos, which cannot be retaken anymore
   let timer;
 
   const style = document.createElement('style');
@@ -54,6 +55,7 @@
     #payment-bar.warning { left: 50%; top: 2.4vmin; bottom: auto; transform: translateX(-50%); white-space: nowrap; z-index: 7700; color: var(--gg-cream, #fff); background: var(--gg-bronze, #333); font-size: 4vmin; }
     #payment-bar.warning button { display: none; }
     #payment-bar.warning { padding: 2.4vmin 3vmin; }
+    body.payment-no-retakes #gallery-toolbar .action-buttons .action-buttons .action-button { display: none; } /* Retake */
     #payment-notice { position: fixed; inset: 0; z-index: 7600; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / 55%); }
     #payment-notice div {
       display: flex; flex-direction: column; align-items: center; gap: 4vmin; max-width: 90vmin; padding: 5vmin; text-align: center;
@@ -174,13 +176,15 @@
   const lockNow = async () => { await post('lock'); await refresh(); };
   const count = (number, one) => `${number} ${one}${number === 1 ? '' : 's'}`;
 
+  const shownPhoto = () => location.hash.match(/^#\/itempresenter\/([^/?]+)/)?.[1];
+  // Size of the photo on the screen, if it was taken in this session.
+  const shownSize = () => status.photos[shownPhoto()];
+  const countTries = () => (shownSize() ? [shownSize()] : ['standard', 'large']).reduce((total, name) => total + status[name].tries, 0);
+
   const describe = () => {
     if (status.override) return 'Opened by staff';
-    const id = location.hash.match(/^#\/itempresenter\/([^/?]+)/)?.[1];
-    const size = status.photos[id];
-    const sizes = size ? [size] : ['standard', 'large'];
-    const tries = sizes.reduce((total, name) => total + status[name].tries, 0);
-    return `Prints left: ${size ? status[size].prints : status.prints_left}  ·  Photos left: ${tries}`;
+    const size = shownSize();
+    return `Prints left: ${size ? status[size].prints : status.prints_left}  ·  Photos left: ${countTries()}`;
   };
 
   // The first of the buttons, given as [text, action], is the suggested one.
@@ -222,8 +226,10 @@
       ['Keep going', null], ["I'm done", lockNow]);
   };
 
-  const confirmPrint = (before) => {
+  const confirmPrint = (id, before) => {
     if (status.locked || status.override || !(status.prints_left < before)) return;
+    printed.add(id);
+    show(status);
     const left = status.prints_left ? `You have ${count(status.prints_left, 'print')} left.` : 'That was your last print.';
     notice(status.test ? 'Test: nothing was printed' : 'Your photo is printing!', left);
   };
@@ -231,6 +237,7 @@
   const show = (next) => {
     const wasLocked = status.locked;
     status = next;
+    document.body.classList.toggle('payment-no-retakes', status.enabled && !status.locked && !status.override && (!countTries() || printed.has(shownPhoto())));
     if (!status.enabled || inAdmin()) {
       lock.remove();
       bar.remove();
@@ -284,7 +291,7 @@
     if (typeof input !== 'string' || !status.enabled) return nextFetch(input, init);
 
     const capture = input.match(/^\/api\/actions\/([^/?]+)$/);
-    const print = /^\/api\/share\/actions\//.test(input);
+    const print = input.match(/^\/api\/share\/actions\/([^/?]+)/);
     if (!capture && !print) return nextFetch(input, init);
 
     const before = status.prints_left;
@@ -293,7 +300,7 @@
       notice((await response.json()).detail);
       return new Response('"OK"'); // the guest knows already
     }
-    if (print) refresh().then(() => confirmPrint(before));
+    if (print) refresh().then(() => confirmPrint(print[1], before));
     return capture ? nextFetch(input, init) : response;
   };
 
