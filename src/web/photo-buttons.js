@@ -12,6 +12,7 @@
 
   const style = document.createElement('style');
   style.textContent = `
+    #gallery-toolbar .q-badge { display: none; } /* the number of the photo, like "1 of 4" */
     ${RETAKE} .q-icon > *, ${RETAKE} .q-btn__content > :not(.q-icon) { display: none !important; }
     ${RETAKE} .q-icon::before { content: "replay"; }
     ${RETAKE} .q-btn__content::after { content: "Retake"; }
