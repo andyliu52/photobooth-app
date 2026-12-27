@@ -1,5 +1,7 @@
 import json
+import sys
 import threading
+import time
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import patch
@@ -12,6 +14,7 @@ from photobooth.appconfig import appconfig
 from photobooth.container import container
 from photobooth.plugins.amaran_light import amaran_light as amaran_light_module
 from photobooth.plugins.amaran_light.amaran_light import AmaranLight
+from photobooth.plugins.amaran_light.user_input import elapsed_seconds, seconds_since_user_input
 
 from ..util import wait_until
 
@@ -91,6 +94,7 @@ def plugin(desktop: FakeAmaranDesktop, monkeypatch: pytest.MonkeyPatch) -> Gener
     light._config.common.light_name = "100d"
     light._config.common.idle_brightness = 10
     light._config.common.capture_brightness = 60
+    light._config.common.turn_off_after = 0
     light._config.common.url = desktop.url
     yield light
     light.stop()
@@ -101,7 +105,7 @@ def test_disabled_does_not_connect(plugin: AmaranLight, desktop: FakeAmaranDeskt
     plugin.start()
 
     assert not plugin.is_started()
-    plugin.set_brightness(50)  # ignored without error
+    plugin._set_job_running(True)  # ignored without error
     assert desktop.commands == []
 
 
@@ -154,7 +158,7 @@ def test_many_events_while_idle(plugin: AmaranLight, desktop: FakeAmaranDesktop)
     assert wait_until(lambda: desktop.intensities == [100])
 
     desktop.push_events(200)
-    plugin.set_brightness(60)
+    plugin._set_job_running(True)
 
     assert wait_until(lambda: desktop.intensities == [100, 600])
     assert len(desktop._connections) == 1
@@ -166,7 +170,7 @@ def test_reconnects_and_applies_latest_brightness(plugin: AmaranLight, desktop: 
 
     desktop.close()
     assert wait_until(lambda: not plugin.is_running())
-    plugin.set_brightness(60)
+    plugin._set_job_running(True)
 
     restarted = FakeAmaranDesktop(port=desktop.port)
     try:
@@ -184,19 +188,95 @@ def test_bright_during_job_and_idle_afterwards(plugin: AmaranLight, desktop: Fak
     assert "photobooth.plugins.amaran_light.amaran_light" in container.pluginmanager_service.list_plugins()
     pm.register(plugin, name="amaran_light_under_test")
     try:
-        with patch.object(plugin, "set_brightness", wraps=plugin.set_brightness) as set_brightness:
+        with patch.object(plugin, "_set_job_running", wraps=plugin._set_job_running) as set_job_running:
             container.start()
             try:
-                set_brightness.reset_mock()  # starting the container calls the start hook again
+                set_job_running.reset_mock()  # starting the container calls the start hook again
                 container.processing_service.trigger_action(appconfig.actions.collage[0].id)
                 container.processing_service.wait_until_job_finished()
-                levels = [call.args[0] for call in set_brightness.call_args_list]
-                assert levels[0] == 60
-                assert levels[-1] == 10
-                assert set(levels[:-1]) == {60}
+                states = [call.args[0] for call in set_job_running.call_args_list]
+                assert len(states) >= 2
+                assert states == [True] * (len(states) - 1) + [False]
                 assert wait_until(lambda: desktop.intensities[-1] == 100)
                 assert 600 in desktop.intensities
             finally:
                 container.stop()
     finally:
         pm.unregister(name="amaran_light_under_test")
+
+
+@pytest.fixture()
+def since_touch(monkeypatch: pytest.MonkeyPatch) -> dict[str, float | None]:
+    state: dict[str, float | None] = {"seconds": 0}
+    monkeypatch.setattr(amaran_light_module, "seconds_since_user_input", lambda: state["seconds"])
+    return state
+
+
+def _unused_since(plugin: AmaranLight, seconds: float):
+    plugin._last_job_activity = time.monotonic() - seconds
+
+
+def test_turns_off_without_touch_and_on_with_next_touch(plugin: AmaranLight, desktop: FakeAmaranDesktop, since_touch: dict[str, float | None]):
+    plugin._config.common.turn_off_after = 60
+    plugin.start()
+    _unused_since(plugin, 1000)
+    assert wait_until(lambda: desktop.intensities == [100])
+
+    since_touch["seconds"] = 59
+    time.sleep(0.3)
+    assert desktop.sleep is False
+
+    since_touch["seconds"] = 60
+    assert wait_until(lambda: desktop.sleep)
+    time.sleep(0.3)
+    assert [action for action, _, _ in desktop.commands] == ["set_intensity", "set_sleep"]  # sent once only
+
+    since_touch["seconds"] = 0
+    assert wait_until(lambda: desktop.intensities == [100, 100])
+    assert desktop.sleep is False
+
+
+def test_stays_on_during_job_and_for_the_full_time_afterwards(plugin: AmaranLight, desktop: FakeAmaranDesktop, since_touch: dict[str, float | None]):
+    since_touch["seconds"] = 1000
+    plugin._config.common.turn_off_after = 60
+    plugin.start()
+    plugin._set_job_running(True)
+    _unused_since(plugin, 1000)
+    assert wait_until(lambda: 600 in desktop.intensities)
+    time.sleep(0.3)
+    assert desktop.sleep is False
+
+    plugin._set_job_running(False)
+    assert wait_until(lambda: desktop.intensities[-1] == 100)
+    time.sleep(0.3)
+    assert desktop.sleep is False
+
+    _unused_since(plugin, 60)
+    assert wait_until(lambda: desktop.sleep)
+
+
+def test_job_turns_light_on_if_touches_are_unknown(plugin: AmaranLight, desktop: FakeAmaranDesktop, since_touch: dict[str, float | None]):
+    since_touch["seconds"] = None
+    plugin._config.common.turn_off_after = 60
+    plugin.start()
+    _unused_since(plugin, 60)
+    assert wait_until(lambda: desktop.sleep)
+
+    plugin._set_job_running(True)
+    assert wait_until(lambda: desktop.intensities[-1:] == [600])
+    assert desktop.sleep is False
+
+
+def test_elapsed_seconds():
+    assert elapsed_seconds(5000, 2000) == 3
+    assert elapsed_seconds(1000, 0xFFFFFFFF - 999) == 2  # the counter restarted in the meantime
+    assert elapsed_seconds(5000, 5010) == 0  # input is newer than the current time
+
+
+def test_seconds_since_user_input():
+    seconds = seconds_since_user_input()
+
+    if sys.platform == "win32":
+        assert seconds is None or seconds >= 0
+    else:
+        assert seconds is None

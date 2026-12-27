@@ -26,6 +26,13 @@ class Common(BaseModel):
         le=100,
         description="Brightness in percent while nobody uses the photobooth.",
     )
+    turn_off_after: int = Field(
+        default=60,
+        ge=0,
+        description="Turn the light off if the screen was not touched for this many seconds. The next touch turns it on again. "
+        "It stays on during a job. 0 never turns it off. Mouse and keyboard count as touch. "
+        "Touches are detected on Windows only, on other systems only jobs count.",
+    )
     capture_brightness: int = Field(
         default=60,
         ge=0,
