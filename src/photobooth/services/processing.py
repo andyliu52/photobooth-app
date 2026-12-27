@@ -21,6 +21,7 @@ from .config.config_id import ConfigId
 from .config.groups.actions import MultiImageJobControl
 from .information import InformationService
 from .payment import payment_service
+from .printsizes import require_print_size_on
 from .processor.animation import JobModelAnimation
 from .processor.base import JobModelBase
 from .processor.collage import JobModelCollage
@@ -285,7 +286,7 @@ class ProcessingService(BaseService):
         action_type, action = appconfig.resolve_action(action_id)
         if action_type == "share":
             raise UnknownActionError(action_id)
-
+        require_print_size_on(action_id)
         payment_service.check_capture(action_id)
 
         if background:

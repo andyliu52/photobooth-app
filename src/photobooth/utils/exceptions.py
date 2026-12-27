@@ -18,6 +18,12 @@ class WrongMediaTypeError(Exception):
     pass
 
 
+class PrintSizeOffError(Exception):
+    """The size is switched off by the admin, for example because it does not fit the loaded paper."""
+
+    pass
+
+
 class ShareParameterError(ValueError):
     pass
 

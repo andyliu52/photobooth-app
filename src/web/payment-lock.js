@@ -1,7 +1,7 @@
 // Paid sessions: covers the app until a receipt number or a staff code unlocks it, and shows what is left of the session.
 // The backend enforces the limits, this script only shows them. It does nothing unless paid sessions are enabled.
 // Kept apart from the bundled frontend, which its build replaces. The backend adds this script to index.html.
-// It has to load last, so that it sees a photo request before background-picker.js asks for a scene.
+// It has to load after background-picker.js, so that it sees a photo request before that asks for a scene.
 (() => {
   const POLL = 2000; // ms
   const TOUCH_EVERY = 5000; // ms

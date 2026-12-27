@@ -35,6 +35,11 @@ def photo_buttons_js():
     return FileResponse(path=WEB_PATH.joinpath("photo-buttons.js"), headers={"Cache-Control": "no-cache"})
 
 
+@static_router.get("/print-sizes.js")
+def print_sizes_js():
+    return FileResponse(path=WEB_PATH.joinpath("print-sizes.js"), headers={"Cache-Control": "no-cache"})
+
+
 @static_router.get("/background-picker.js")
 def background_picker_js():
     return FileResponse(path=WEB_PATH.joinpath("background-picker.js"), headers={"Cache-Control": "no-cache"})
@@ -55,8 +60,8 @@ def staff_codes():
 def index():
     """Serve index.html of the bundled frontend, plus the scripts that add to it."""
     html = WEB_PATH.joinpath("frontend", "index.html").read_text(encoding="utf-8")
-    # photo-buttons.js needs to be before background-picker.js, and payment-lock.js needs to be last, see there.
-    names = ("fullscreen-button", "photo-buttons", "background-picker", "payment-lock")
+    # photo-buttons.js needs to be before background-picker.js, and payment-lock.js after both. print-sizes.js needs to be last.
+    names = ("fullscreen-button", "photo-buttons", "background-picker", "payment-lock", "print-sizes")
     scripts = "".join(f'<script src="/{name}.js"></script>' for name in names)
     html = html.replace("</body>", f"{scripts}</body>")
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})

@@ -19,6 +19,7 @@ from .config.action_ids import UnknownActionError
 from .config.config_id import ConfigId
 from .config.groups.share import ShareConfigurationSet
 from .payment import payment_service
+from .printsizes import require_printable
 from .sse import sse_service
 from .sse.sse_ import SseEventTranslateableFrontendNotification
 
@@ -76,6 +77,8 @@ class ShareService(BaseService):
                 )
             )
             raise WrongMediaTypeError(f"The action can handle only images but {mediaitem.media_type} was provided.")
+
+        require_printable(mediaitem.processed, action_config)
 
         # check counter limit
 
