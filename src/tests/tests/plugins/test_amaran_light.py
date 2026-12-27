@@ -105,7 +105,7 @@ def test_disabled_does_not_connect(plugin: AmaranLight, desktop: FakeAmaranDeskt
     plugin.start()
 
     assert not plugin.is_started()
-    plugin._set_job_running(True)  # ignored without error
+    plugin._start_job(countdown=0)  # ignored without error
     assert desktop.commands == []
 
 
@@ -158,7 +158,7 @@ def test_many_events_while_idle(plugin: AmaranLight, desktop: FakeAmaranDesktop)
     assert wait_until(lambda: desktop.intensities == [100])
 
     desktop.push_events(200)
-    plugin._set_job_running(True)
+    plugin._start_job(countdown=0)
 
     assert wait_until(lambda: desktop.intensities == [100, 600])
     assert len(desktop._connections) == 1
@@ -170,7 +170,7 @@ def test_reconnects_and_applies_latest_brightness(plugin: AmaranLight, desktop: 
 
     desktop.close()
     assert wait_until(lambda: not plugin.is_running())
-    plugin._set_job_running(True)
+    plugin._start_job(countdown=0)
 
     restarted = FakeAmaranDesktop(port=desktop.port)
     try:
@@ -188,15 +188,12 @@ def test_bright_during_job_and_idle_afterwards(plugin: AmaranLight, desktop: Fak
     assert "photobooth.plugins.amaran_light.amaran_light" in container.pluginmanager_service.list_plugins()
     pm.register(plugin, name="amaran_light_under_test")
     try:
-        with patch.object(plugin, "_set_job_running", wraps=plugin._set_job_running) as set_job_running:
+        with patch.object(plugin, "_start_job", wraps=plugin._start_job) as start_job:
             container.start()
             try:
-                set_job_running.reset_mock()  # starting the container calls the start hook again
                 container.processing_service.trigger_action(appconfig.actions.collage[0].id)
                 container.processing_service.wait_until_job_finished()
-                states = [call.args[0] for call in set_job_running.call_args_list]
-                assert len(states) >= 2
-                assert states == [True] * (len(states) - 1) + [False]
+                start_job.assert_called_once()  # by the first countdown only
                 assert wait_until(lambda: desktop.intensities[-1] == 100)
                 assert 600 in desktop.intensities
             finally:
@@ -240,13 +237,13 @@ def test_stays_on_during_job_and_for_the_full_time_afterwards(plugin: AmaranLigh
     since_touch["seconds"] = 1000
     plugin._config.common.turn_off_after = 60
     plugin.start()
-    plugin._set_job_running(True)
+    plugin._start_job(countdown=0)
     _unused_since(plugin, 1000)
     assert wait_until(lambda: 600 in desktop.intensities)
     time.sleep(0.3)
     assert desktop.sleep is False
 
-    plugin._set_job_running(False)
+    plugin._end_job()
     assert wait_until(lambda: desktop.intensities[-1] == 100)
     time.sleep(0.3)
     assert desktop.sleep is False
@@ -262,7 +259,7 @@ def test_job_turns_light_on_if_touches_are_unknown(plugin: AmaranLight, desktop:
     _unused_since(plugin, 60)
     assert wait_until(lambda: desktop.sleep)
 
-    plugin._set_job_running(True)
+    plugin._start_job(countdown=0)
     assert wait_until(lambda: desktop.intensities[-1:] == [600])
     assert desktop.sleep is False
 
@@ -280,3 +277,35 @@ def test_seconds_since_user_input():
         assert seconds is None or seconds >= 0
     else:
         assert seconds is None
+
+
+def test_fades_up_during_countdown(plugin: AmaranLight, desktop: FakeAmaranDesktop):
+    plugin.start()
+    assert wait_until(lambda: desktop.intensities == [100])
+
+    plugin.sm_countdown_started(duration=1.5)
+    time.sleep(0.5)
+    assert 200 < desktop.intensities[-1] < 500  # halfway
+
+    time.sleep(0.7)
+    assert desktop.intensities[-1] == 600  # before the countdown ends
+    steps = desktop.intensities
+    assert steps == sorted(steps)
+    assert len(steps) > 10
+
+    plugin.sm_countdown_started(duration=1.5)  # next capture of the same job
+    time.sleep(0.3)
+    assert desktop.intensities == steps
+
+    plugin._end_job()
+    assert wait_until(lambda: desktop.intensities[-1] == 100)
+
+
+def test_short_countdown_does_not_fade(plugin: AmaranLight, desktop: FakeAmaranDesktop):
+    plugin.start()
+    assert wait_until(lambda: desktop.intensities == [100])
+
+    plugin.sm_countdown_started(duration=0.3)
+
+    assert wait_until(lambda: len(desktop.intensities) == 2)
+    assert desktop.intensities == [100, 600]

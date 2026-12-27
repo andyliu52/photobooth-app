@@ -1,6 +1,6 @@
 {
   "amaran_light.Common._title": "Common",
-  "amaran_light.Common.capture_brightness.description": "Brightness in percent from the start of the countdown until the job is finished.",
+  "amaran_light.Common.capture_brightness.description": "Brightness in percent for captures. The light fades to it during the first countdown of a job and stays there until the job is finished.",
   "amaran_light.Common.capture_brightness.title": "Capture Brightness",
   "amaran_light.Common.enabled.description": "Dim an amaran light while the photobooth is idle and brighten it for captures. The amaran Desktop app needs to run with the light added to it.",
   "amaran_light.Common.enabled.title": "Enabled",
