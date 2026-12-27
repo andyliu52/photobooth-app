@@ -71,6 +71,9 @@ class MediacollectionService(BaseService):
         if item.captured_original:
             pluggy_pm.hook.collection_files_added(files=[item.captured_original], priority_modifier=+2)
 
+        # before the clients are informed, because they request the share links then.
+        pluggy_pm.hook.collection_item_saved(mediaitem=item)
+
         # and insert in client db collection so gallery is up to date.
         if item.show_in_gallery:
             sse_service.dispatch_event(SseEventDbInsert(mediaitem=MediaitemPublic.model_validate(item)))
@@ -83,6 +86,7 @@ class MediacollectionService(BaseService):
         self.db.update_item(item)
 
         pluggy_pm.hook.collection_files_updated(files=[item.processed])
+        pluggy_pm.hook.collection_item_saved(mediaitem=item)
 
         # send update not to clients, so they can load updated images in case needed.
         sse_service.dispatch_event(SseEventDbUpdate(mediaitem=MediaitemPublic.model_validate(item)))

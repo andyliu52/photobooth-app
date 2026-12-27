@@ -149,6 +149,10 @@ class PluginMediacollectionSpec:
         """deleted a file from collection"""
 
     @hookspec
+    def collection_item_saved(self, mediaitem: Mediaitem) -> None:
+        """a mediaitem was added or updated and is stored in the database, so its id and revision are final. called for hidden items also."""
+
+    @hookspec
     def get_share_links(self, filepath_local: Path, identifier: UUID, revision: int) -> list[str]:
         """share backends shall create a link to the mediaitem ressource so it can be used in qr codes, ..."""
         return []
