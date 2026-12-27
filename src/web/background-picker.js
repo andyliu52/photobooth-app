@@ -18,7 +18,6 @@
     #background-picker h1, #background-picker header button { border-radius: 1.8vmin; background: var(--gg-cream, #fff); }
     #background-picker h1 { margin: 0; padding: 1vmin 4vmin; text-align: center; letter-spacing: 0; font: 400 4.6vmin/1.3 "Playfair Display", serif; }
     #background-picker header button { justify-self: start; padding: 1.7vmin 3.4vmin; font-size: 2.8vmin; font-weight: 500; line-height: 1.2; }
-    #background-picker header button:last-child { justify-self: end; }
     #background-picker .scenes {
       position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; align-self: center;
       display: flex; flex-wrap: wrap; gap: 3vmin; align-content: safe center; justify-content: center;
@@ -34,10 +33,12 @@
       position: absolute; inset: auto 0 0; padding: 3.4vmin 1vmin 1vmin; font-size: 2.8vmin; font-weight: 500; line-height: 1.2;
       background: linear-gradient(transparent, rgb(0 0 0 / 70%));
     }
+    #background-picker .none { color: var(--gg-bronze, #222); background: var(--gg-cream, #fff); }
+    #background-picker .none svg { display: block; width: 42%; margin: -3vmin auto 0; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+    #background-picker .none span { background: none; font-size: 3.2vmin; font-weight: 600; }
     #background-picker button:active { outline: .7vmin solid var(--gg-gold, var(--q-secondary, #888)); outline-offset: -.7vmin; }
     @media (orientation: portrait) {
-      #background-picker header { grid-template-columns: 1fr 1fr; }
-      #background-picker h1 { grid-area: 1 / 1 / 2 / 3; }
+      #background-picker header { grid-template-columns: auto 1fr; }
     }`;
   document.head.append(style);
 
@@ -79,11 +80,15 @@
       return button('scene', file, element('img', { src, alt: '', draggable: false }), element('span', { textContent: title }));
     });
 
-    // Largest tiles that still show every scene at once, 12 of them as 4x3 or 3x4. With more scenes the list scrolls.
+    const none = button('scene none', '', element('span', { textContent: 'No background' }));
+    none.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c0-4.2 3.4-6.7 7.5-6.7s7.5 2.5 7.5 6.7"/></svg>');
+    tiles.unshift(none);
+
+    // Largest tiles that still show every choice at once, 12 of them as 4x3 or 3x4. With more the list scrolls.
     const landscape = innerWidth > innerHeight;
     const vmin = Math.min(innerWidth, innerHeight) / 100;
     const maxColumns = landscape ? 4 : 3;
-    const headerHeight = landscape ? 18 : 26;
+    const headerHeight = 18;
     let columns = 1;
     let tile = 0;
     for (let count = tiles.length < 12 ? 1 : maxColumns; count <= Math.min(tiles.length, maxColumns); count++) {
@@ -98,7 +103,7 @@
     scenes.style.setProperty('--columns', columns);
     scenes.style.setProperty('--tile', tile);
     const header = element('header', {},
-      button('back', null, 'Back'), element('h1', { textContent: 'Where do you want to be?' }), button('none', '', 'No background'));
+      button('back', null, 'Back'), element('h1', { textContent: 'Where do you want to be?' }));
 
     const preview = element('img', { className: mirror ? 'preview mirror' : 'preview', src: '/api/aquisition/stream.mjpg', alt: '' });
     preview.addEventListener('error', () => preview.remove()); // no live preview, the scenes work without it
