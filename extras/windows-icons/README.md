@@ -17,7 +17,7 @@ powershell -ExecutionPolicy Bypass -File .\Photobooth.ps1 Install -AppDir C:\pat
 | To | Do this |
 |---|---|
 | Open the photobooth | Double-click **Photobooth**. It opens in its own window after a few seconds. |
-| Go full screen, or leave it | Tap the round button at the bottom right of the start screen. While the booth is full screen, the button is faint. **F11** works too. |
+| Go full screen, or leave it | Tap the bottom right corner of the start screen five times quickly. Nothing is shown there. **F11** works too. |
 | Close the photobooth | Close its window, then double-click **Stop Photobooth** |
 
 Closing only that window leaves the app running, and **Photobooth** opens it again. **Stop Photobooth** lets the app shut down properly, which releases the camera. If you close the app's own window in the taskbar instead, the camera can take longer to connect the next time.
