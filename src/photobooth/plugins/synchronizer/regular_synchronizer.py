@@ -13,7 +13,7 @@ from rclone_api.exceptions import RcloneProcessException
 from ... import MEDIA_PATH
 from ...utils.stoppablethread import StoppableThread
 from .config import RemoteConfig
-from .transfers import remove_incomplete_files_of_job, start_sync_recent, stop_jobs
+from .transfers import remove_incomplete_files_of_job, stop_jobs
 from .utils import get_corresponding_remote_file
 
 logger = logging.getLogger(__name__)
@@ -112,12 +112,8 @@ class ThreadedRegularSync:
 
                 dst_fs = f"{r.name}{Path(r.subdir, get_corresponding_remote_file(Path(MEDIA_PATH))).as_posix()}"
                 try:
-                    src_fs = str(Path(MEDIA_PATH).absolute())
-                    if r.regular_sync_max_age_hours:
-                        jobid = start_sync_recent(self.rclone, src_fs, dst_fs, r.regular_sync_max_age_hours, copy_only=r.copy_only_mode)
-                    else:
-                        jobid = fn_op(src_fs, dst_fs).jobid
-                    full_sync_jobids[jobid] = dst_fs
+                    job = fn_op(str(Path(MEDIA_PATH).absolute()), dst_fs)
+                    full_sync_jobids[job.jobid] = dst_fs
                 except Exception as exc:
                     logger.error(f"failed starting regular sync for '{r.name}{r.subdir}': {exc}")
                     continue

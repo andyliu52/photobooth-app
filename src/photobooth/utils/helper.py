@@ -5,7 +5,6 @@ Utilities
 import logging
 import os
 import platform
-import secrets
 from datetime import datetime
 from pathlib import Path
 
@@ -15,12 +14,11 @@ logger = logging.getLogger(__name__)
 def filename_str_time() -> str:
     """whenever somewhere a filename needs to be generated, rely on this function. it gives "almost" unique filenames
     that reflect time history so later users can review captures easily and it's sorted by time.
-    The random part prevents guests from guessing the public links of other guests' photos if the files are shared online.
 
     Returns:
         str: _description_
     """
-    return f"{datetime.now().astimezone().strftime('%Y%m%d-%H%M%S-%f')}-{secrets.token_hex(8)}"
+    return datetime.now().astimezone().strftime("%Y%m%d-%H%M%S-%f")
 
 
 def filenames_sanitize(path: Path | str, basepath: Path = Path.cwd()) -> Path:

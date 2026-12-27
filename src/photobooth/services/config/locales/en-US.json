@@ -811,8 +811,6 @@
   "synchronizer.RemoteConfig.enabled.title": "Enabled",
   "synchronizer.RemoteConfig.name.description": "Name of the remote given during configuration, including the ':' at the end. You need to set up the remote separately using the Rclone web UI at http://localhost:5573/. To sync to local folders set '/' (Linux) or 'C:\\' (Windows) and use the subfolder as target.",
   "synchronizer.RemoteConfig.name.title": "Name",
-  "synchronizer.RemoteConfig.regular_sync_max_age_hours.description": "Regular sync only considers files modified within this number of hours, older files are neither uploaded nor deleted. Use this if the remote deletes files automatically after some time, so they are not uploaded again. 0 considers all files.",
-  "synchronizer.RemoteConfig.regular_sync_max_age_hours.title": "Regular Sync Max Age Hours",
   "synchronizer.RemoteConfig.subdir.description": "Folder on the remote to sync to. The sharepage (subdir/index.html) and media files (subdir/media/) are placed in it. WARNING: This directory is owned by the app - it will delete unknown files!",
   "synchronizer.RemoteConfig.subdir.title": "Subfolder",
   "synchronizer.ShareConfig._title": "Share Link",

@@ -183,11 +183,6 @@ class RemoteConfig(BaseModel):
         default=True,
         description="Check media folder every X minutes and synchronize any missing files.",
     )
-    regular_sync_max_age_hours: int = Field(
-        default=0,
-        ge=0,
-        description="Regular sync only considers files modified within this number of hours, older files are neither uploaded nor deleted. Use this if the remote deletes files automatically after some time, so they are not uploaded again. 0 considers all files.",
-    )
     enable_sharepage_sync: bool = Field(
         default=True,
         description="Copy the sharepage-file (index.html) to the remote on startup.",

@@ -13,14 +13,6 @@ from rclone_api.api import RcloneApi
 logger = logging.getLogger(__name__)
 
 
-def start_sync_recent(rclone: RcloneApi, src_fs: str, dst_fs: str, max_age_hours: int, copy_only: bool) -> int:
-    """Sync or copy recently modified files only, returns the job id. Older files are ignored on both sides, so they are not deleted either."""
-    return rclone._post(
-        "sync/copy" if copy_only else "sync/sync",
-        {"_async": True, "srcFs": src_fs, "dstFs": dst_fs, "_filter": {"MaxAge": f"{max_age_hours}h"}},
-    )["jobid"]
-
-
 def stop_jobs(rclone: RcloneApi, job_ids: Iterable[int], timeout: float = 4.0) -> None:
     """Stop the jobs and wait until rclone finished cleaning up. Never raises."""
     job_ids = list(job_ids)
