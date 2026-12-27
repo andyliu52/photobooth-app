@@ -1,0 +1,84 @@
+/* Gugu Gifts look for photobooth-app. Lives in userdata/private.css, assets in userdata/gugugifts. */
+@font-face { font-family: "Jost"; src: url("/userdata/gugugifts/jost.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Playfair Display"; src: url("/userdata/gugugifts/playfair.woff2") format("woff2"); font-weight: 400 900; font-display: block; }
+:root { --gg-bronze: #54504a; --gg-cream: #faf7f2; --gg-cream-dark: #f0ebe3; --gg-gold: #c9a96e; }
+body { font-family: "Jost", system-ui, sans-serif; color: var(--gg-bronze); background: var(--gg-cream); }
+.q-btn.glass-effect.action-button.bg-primary { background: var(--gg-bronze) !important; color: var(--gg-cream) !important; backdrop-filter: none; box-shadow: none; }
+.action-button.bg-primary::before { box-shadow: none; }
+
+/* Photo view: keep the buttons below the photo instead of on top of it */
+.q-page:has(> #gallery-toolbar) > .q-carousel, .q-page:has(> #gallery-toolbar) > .full-height { height: calc(100vh - 225px) !important; }
+
+/* Wordmark */
+.q-carousel { background: var(--gg-cream); }
+.gg-logo { letter-spacing: .02em; line-height: 1; color: var(--gg-bronze); }
+.gg-logo b { font-weight: 600; }
+.gg-logo span { font-weight: 300; }
+
+/* Start screen. #frontpage_text is gone during the countdown, so the camera is full screen then.
+   Everything is sized in --u and placed from the center, so it fits any window shape.
+   --x: left edge of the text and buttons, --w: their width. The --y values count from the middle of the window. */
+#index-page {
+  --u: min(1vw, 1.7778vh); --x: calc(50vw + 16 * var(--u)); --w: calc(30 * var(--u));
+  --cam-x: calc(50vw - 46 * var(--u)); --cam-w: calc(58 * var(--u)); --cam-y: -19.3;
+  --logo-y: -19; --logo: 4.6; --title: 2.4; --btn-y: -8; --btn-h: 5.9; --btn-font: 1.7; --gal-y: 14.8; --gal-h: 4.5;
+}
+@media (max-aspect-ratio: 1/1) {
+  #index-page {
+    --u: min(1vw, .56vh); --x: calc(50vw - 46 * var(--u)); --w: calc(92 * var(--u));
+    --cam-x: var(--x); --cam-w: var(--w); --cam-y: -54;
+    --logo-y: -82; --logo: 13; --title: 5.5; --btn-y: 13; --btn-h: 15; --btn-font: 5; --gal-y: 67; --gal-h: 12;
+  }
+}
+#index-page:has(#frontpage_text) { background: var(--gg-cream); }
+#index-page:has(#frontpage_text) #canvas-blurred { display: none; }
+#index-page:has(#frontpage_text) .canvas-stack {
+  position: absolute; left: var(--cam-x); top: calc(50vh + var(--cam-y) * var(--u)); width: var(--cam-w); height: auto; aspect-ratio: 3/2;
+  border-radius: calc(1.4 * var(--u)); overflow: hidden; background: var(--gg-cream-dark);
+}
+#index-page:has(#frontpage_text) #canvas-stream { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+#frontpage_text .gg { position: absolute; left: var(--x); width: var(--w); top: calc(50vh + var(--logo-y) * var(--u)); }
+#frontpage_text .gg-logo { font-size: calc(var(--logo) * var(--u)); }
+#frontpage_text .gg h1 {
+  font: 400 calc(var(--title) * var(--u))/1.2 "Playfair Display", serif; letter-spacing: 0;
+  margin: calc(var(--title) * .5 * var(--u)) 0 0; white-space: nowrap;
+}
+
+/* Capture buttons */
+#index-page:has(#frontpage_text) .q-page-sticky.fixed-bottom {
+  left: var(--x); right: auto; width: var(--w); bottom: auto; top: calc(50vh + var(--btn-y) * var(--u)); margin: 0; transform: none !important; display: block;
+}
+#index-page:has(#frontpage_text) .q-page-sticky.fixed-bottom > div { width: 100%; }
+#index-page:has(#frontpage_text) .q-page-sticky.fixed-bottom .action-buttons { flex-direction: column; flex-wrap: nowrap; margin: 0; gap: calc(var(--btn-h) * .17 * var(--u)); }
+#index-page:has(#frontpage_text) .q-page-sticky.fixed-bottom .action-buttons > div { margin: 0; width: 100%; }
+#index-page:has(#frontpage_text) .q-page-sticky.fixed-bottom .action-button {
+  width: 100%; height: calc(var(--btn-h) * var(--u)); min-height: 0; border-radius: var(--u); padding: 0 calc(2 * var(--u));
+  font-size: calc(var(--btn-font) * var(--u)); font-weight: 500; line-height: 1.2;
+}
+#index-page:has(#frontpage_text) .q-page-sticky.fixed-bottom .q-btn__content { flex-direction: row; justify-content: flex-start; gap: calc(1.6 * var(--u)); flex-wrap: nowrap; }
+#index-page:has(#frontpage_text) .q-page-sticky.fixed-bottom .q-icon { font-size: calc(var(--btn-font) * 1.8 * var(--u)); color: var(--gg-gold); margin: 0; }
+#index-page:has(#frontpage_text) .action-button .gt-sm { display: block !important; }
+
+/* Gallery: quieter, below the capture buttons */
+#index-page:has(#frontpage_text) .q-page-sticky:has(#frontpage-button-to-gallery) {
+  left: var(--x); right: auto; width: var(--w); top: calc(50vh + var(--gal-y) * var(--u)); bottom: auto; margin: 0; transform: none !important; display: block;
+}
+#index-page .q-page-sticky:has(#frontpage-button-to-gallery) > div, #index-page .q-page-sticky:has(#frontpage-button-to-gallery) .q-gutter-md { width: 100%; margin: 0; }
+#index-page #frontpage-button-to-gallery.q-btn {
+  margin: 0; width: 100%; height: calc(var(--gal-h) * var(--u)); min-height: 0; border-radius: var(--u); padding: 0; font-size: calc(var(--btn-font) * .85 * var(--u)); line-height: 1.2;
+  background: transparent !important; color: var(--gg-bronze) !important; border: 2px solid var(--gg-bronze);
+}
+#index-page #frontpage-button-to-gallery .q-icon { font-size: calc(var(--btn-font) * 1.2 * var(--u)); }
+
+/* Admin: invisible, on top of the logo. Tap it 5 times quickly. */
+#index-page:has(#frontpage_text) .q-page-sticky:has(#frontpage-button-to-admin) {
+  left: var(--x); right: auto; top: calc(50vh + var(--logo-y) * var(--u)); width: var(--w); height: calc(var(--logo) * 1.2 * var(--u)); margin: 0; transform: none !important; display: block;
+}
+#index-page .q-page-sticky:has(#frontpage-button-to-admin) div { width: 100%; height: 100%; margin: 0; }
+#index-page #frontpage-button-to-admin { margin: 0; padding: 0; width: 100%; height: 100%; min-height: 0; }
+#index-page:has(#frontpage_text) .q-page-sticky:has(#frontpage-button-to-admin) { overflow: hidden; }
+#index-page #frontpage-button-to-admin .q-btn__content { display: none; }
+
+/* Full-screen button, bottom right */
+#fullscreen-button { background: transparent !important; color: var(--gg-bronze) !important; }
