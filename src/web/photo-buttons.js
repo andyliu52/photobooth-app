@@ -25,6 +25,7 @@
       border-radius: 2.4vmin; background: var(--gg-cream, #fff);
     }
     #print-picker h1 { margin: 0; letter-spacing: 0; font: 400 5vmin/1.3 "Playfair Display", serif; }
+    #print-picker p { margin: 0; font-size: 3.4vmin; line-height: 1.4; }
     #print-picker .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 2.4vmin; }
     #print-picker button { font-family: inherit; cursor: pointer; border: 0; border-radius: 1.8vmin; touch-action: manipulation; }
     #print-picker .choice {
@@ -54,22 +55,24 @@
   });
 
   // The numbers of copies this print button offers, or none if it does not use them.
-  // With paid sessions, not more than the prints that are left for this photo.
+  // With paid sessions, not more than the prints that are left for this photo, and whether printing gives up retakes.
   const getChoices = async (actionId, mediaitemId) => {
     const response = await originalFetch('/api/config');
-    if (!response.ok) return [];
+    if (!response.ok) return { choices: [] };
     const action = (await response.json()).share.actions.find(({ id }) => id === actionId);
     const copies = action?.processing.parameters.find(({ key, ui_type }) => key === 'copies' && ui_type === 'int');
-    if (!copies) return [];
+    if (!copies) return { choices: [] };
     const first = parseInt(copies.valid_min) || 1;
     const payment = await (await originalFetch('/api/payment/status')).json();
-    const paid = payment.enabled && !payment.override ? payment[payment.photos?.[mediaitemId]]?.prints ?? 0 : Infinity;
+    const limits = payment.enabled && !payment.override ? payment[payment.photos?.[mediaitemId]] ?? { prints: 0, tries: 0 } : null;
+    const paid = limits ? limits.prints : Infinity;
     const last = Math.min(parseInt(copies.valid_max) || 1, first + MAX_CHOICES - 1, Math.max(paid, first));
-    return Array.from({ length: Math.max(last - first + 1, 0) }, (_, index) => first + index);
+    const choices = Array.from({ length: Math.max(last - first + 1, 0) }, (_, index) => first + index);
+    return { choices, endsRetakes: Boolean(limits?.prints && limits.tries) };
   };
 
   // Resolves to the number of copies or to null if the guest went back.
-  const choose = (choices, strip) => new Promise((resolve) => {
+  const choose = (choices, strip, endsRetakes) => new Promise((resolve) => {
     let timer;
     const done = (choice) => {
       clearTimeout(timer);
@@ -95,7 +98,8 @@
     const buttons = choices.map((copies) =>
       button('choice', copies, element('b', { textContent: copies }), element('span', { textContent: describe(copies) })));
     const picker = element('div', { id: 'print-picker' }, element('div', { className: 'card' },
-      element('h1', { textContent: 'How many prints?' }), element('div', { className: 'choices' }, ...buttons), button('back', null, 'Back')));
+      element('h1', { textContent: choices.length > 1 ? 'How many prints?' : 'Ready to print?' }),
+      ...(endsRetakes ? [element('p', { textContent: 'No retakes after printing.' })] : []), element('div', { className: 'choices' }, ...buttons), button('back', null, 'Back')));
     picker.setAttribute('role', 'dialog');
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('keyup', blockKeys, true);
@@ -110,8 +114,8 @@
     open = true;
     let copies;
     try {
-      const [choices, strip] = await Promise.all([getChoices(actionId, mediaitemId), isStrip(mediaitemId)]);
-      if (choices.length > 1) copies = await choose(choices, strip);
+      const [{ choices, endsRetakes }, strip] = await Promise.all([getChoices(actionId, mediaitemId), isStrip(mediaitemId)]);
+      if (choices.length > 1 || (choices.length && endsRetakes)) copies = await choose(choices, strip, endsRetakes);
     } catch (error) {
       console.warn('could not offer the number of prints, using the default', error);
     } finally {
