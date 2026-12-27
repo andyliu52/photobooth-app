@@ -62,7 +62,7 @@
     if (!copies) return [];
     const first = parseInt(copies.valid_min) || 1;
     const payment = await (await originalFetch('/api/payment/status')).json();
-    const paid = payment.enabled ? payment[payment.photos?.[mediaitemId]]?.prints ?? 0 : Infinity;
+    const paid = payment.enabled && !payment.override ? payment[payment.photos?.[mediaitemId]]?.prints ?? 0 : Infinity;
     const last = Math.min(parseInt(copies.valid_max) || 1, first + MAX_CHOICES - 1, Math.max(paid, first));
     return Array.from({ length: Math.max(last - first + 1, 0) }, (_, index) => first + index);
   };

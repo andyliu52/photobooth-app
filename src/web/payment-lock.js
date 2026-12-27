@@ -164,6 +164,7 @@
   const bar = element('div', { id: 'payment-bar' }, barText, button("I'm done", async () => { await post('lock'); refresh(); }));
 
   const describe = () => {
+    if (status.override) return 'Opened by staff';
     const id = location.hash.match(/^#\/itempresenter\/([^/?]+)/)?.[1];
     const size = status.photos[id];
     const sizes = size ? [size] : ['standard', 'large'];

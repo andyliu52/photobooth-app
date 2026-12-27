@@ -49,4 +49,7 @@ The booth can stay locked until a guest types the number of a paid Square receip
    Anyone who knows the admin password can create codes, so don't leave it at the default.
 4. In the admin center, enable **Payment > Lock the Booth**.
 
+Optional: a line `OVERRIDE_CODE=<6 to 8 letters or numbers>` in `payment.env` gives staff a reusable code. It is typed like a receipt
+number, works without internet and opens the booth for any size and number of prints until it locks again. Capital and small letters are the same.
+
 One session is one print and up to three tries. The counters are kept on the booth, so they survive a restart.

@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock, RLock
 from typing import Literal, get_args
+from uuid import uuid4
 
 import requests
 from dotenv import dotenv_values
@@ -38,6 +39,8 @@ NOT_FOUND_WAIT = 2.0  # seconds
 MAX_WRONG_CODES = 5
 WRONG_CODES_PAUSE = 60.0  # seconds
 MAX_NEW_CODES = 200
+OVERRIDE_PREFIX = "override:"
+OVERRIDE_AMOUNT = 1000  # practically unlimited
 
 Size = Literal["standard", "large"]
 StaffCodeKind = Literal["standard", "large", "print"]
@@ -65,16 +68,32 @@ class ReceiptCheckSettings:
     key: str = field(repr=False)
 
 
-def load_settings(file: Path | None = None) -> ReceiptCheckSettings | None:
-    """Address and key of the website that checks receipts. Environment variables take precedence over the file."""
+def _read_settings(file: Path | None, *names: str) -> list[str]:
+    """Environment variables take precedence over the file. It is read each time, so changes need no restart."""
     file = file or SETTINGS_FILE
     # utf-8-sig because editors on Windows may add a BOM. Don't interpolate, a key could contain a $.
     values = dotenv_values(file, encoding="utf-8-sig", interpolate=False) if file.is_file() else {}
-    url, key = ((os.environ.get(name) or values.get(name) or "").strip() for name in ("RECEIPT_CHECK_URL", "RECEIPT_CHECK_KEY"))
+    return [(os.environ.get(name) or values.get(name) or "").strip() for name in names]
+
+
+def load_override_code(file: Path | None = None) -> str | None:
+    """Reusable code for staff. It is longer than a receipt number and in capital letters, like everything typed on the lock screen."""
+    [code] = _read_settings(file, "OVERRIDE_CODE")
+    if not code:
+        return None
+    if not re.fullmatch(r"[0-9A-Za-z]{6,8}", code):
+        logger.error("OVERRIDE_CODE is ignored, it needs 6 to 8 letters or numbers")
+        return None
+    return code.upper()
+
+
+def load_settings(file: Path | None = None) -> ReceiptCheckSettings | None:
+    """Address and key of the website that checks receipts."""
+    url, key = _read_settings(file, "RECEIPT_CHECK_URL", "RECEIPT_CHECK_KEY")
     if not url or not key:
         return None
     if not url.startswith("https://"):
-        logger.error(f"RECEIPT_CHECK_URL in {file} is invalid, it starts with https://")
+        logger.error(f"RECEIPT_CHECK_URL in {file or SETTINGS_FILE} is invalid, it starts with https://")
         return None
     return ReceiptCheckSettings(url, key)
 
@@ -147,6 +166,7 @@ class PaymentService:
             return {
                 "enabled": True,
                 "locked": False,
+                "override": order.key.startswith(OVERRIDE_PREFIX),
                 "seconds_left": round(self._seconds_left()),
                 "large_action_id": appconfig.payment.large_action_id,
                 "photos": order.photos,
@@ -214,6 +234,8 @@ class PaymentService:
                 if order is None:
                     raise PaymentRequiredError(LOCKED)
                 size = order.photos.get(str(mediaitem.id))
+                if size is None and order.key.startswith(OVERRIDE_PREFIX):
+                    size = "standard"  # staff can print every photo in the gallery
                 if size not in SIZES:
                     raise PaymentRequiredError("You can only print photos you have just taken.")
                 left = _prints_left(order, size)
@@ -244,9 +266,12 @@ class PaymentService:
             if time.monotonic() < self._paused_until:
                 raise UnlockError("Too many wrong numbers. Please wait a minute or ask our staff.")
             try:
-                if re.fullmatch(r"[0-9]{8}", code):
+                override = load_override_code()
+                if override and secrets.compare_digest(code.encode(), override.encode()):
+                    self._unlock_override()
+                elif re.fullmatch(r"[0-9]{8}", code):
                     self._unlock_staff_code(code)
-                elif re.fullmatch(r"[0-9A-Z]{4,6}", code):
+                elif re.fullmatch(r"[0-9A-Z]{4}", code):
                     self._unlock_receipt(code)
                 else:
                     raise UnlockError(NOT_FOUND, wrong_code=True)
@@ -258,6 +283,13 @@ class PaymentService:
                         self._paused_until = time.monotonic() + WRONG_CODES_PAUSE
                 raise
             self._wrong_codes = 0
+
+    def _unlock_override(self):
+        logger.info("booth opened with the override code")
+        with self._lock, Session(engine) as session, session.begin():
+            order = _new_order(f"{OVERRIDE_PREFIX}{uuid4()}", standard=OVERRIDE_AMOUNT, large=OVERRIDE_AMOUNT, extra=OVERRIDE_AMOUNT)
+            session.add(order)
+            self._open(order)
 
     def _unlock_staff_code(self, code: str):
         with self._lock, Session(engine) as session, session.begin():

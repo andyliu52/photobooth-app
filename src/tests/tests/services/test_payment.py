@@ -15,7 +15,7 @@ from photobooth.container import container
 from photobooth.database.database import engine
 from photobooth.database.models import PaidOrder, StaffCode
 from photobooth.services import payment
-from photobooth.services.payment import PaymentService, ReceiptCheckSettings, UnlockError, load_settings, payment_service
+from photobooth.services.payment import PaymentService, ReceiptCheckSettings, UnlockError, load_override_code, load_settings, payment_service
 from photobooth.utils.exceptions import PaymentRequiredError, ShareCommandError
 
 
@@ -29,7 +29,11 @@ def paid():
     appconfig.actions.collage.append(collage.model_copy(update={"id": "Photo6x8"}))
     appconfig.triggers.buttons.append(appconfig.triggers.buttons[0].model_copy(update={"action_id": "Photo6x8", "enabled": True}))
     payment_service.lock()
-    with patch.object(payment, "NOT_FOUND_WAIT", 0), patch.object(payment, "load_settings", return_value=ReceiptCheckSettings("https://x.test", "k")):
+    with (
+        patch.object(payment, "NOT_FOUND_WAIT", 0),
+        patch.object(payment, "load_override_code", return_value=None),
+        patch.object(payment, "load_settings", return_value=ReceiptCheckSettings("https://x.test", "k")),
+    ):
         yield
     payment_service.lock()
 
@@ -202,6 +206,33 @@ def test_guessing_is_paused(service: PaymentService):
         service.unlock(code)
     service._paused_until = time.monotonic()
     service.unlock(code)
+
+
+def test_override(service: PaymentService):
+    with patch.object(payment, "load_override_code", return_value="77XYZ8"), patch.object(payment.requests, "post") as post:
+        for _ in range(2):  # reusable, and in small letters too
+            service.unlock("77xyz8")
+            assert service.status()["override"]
+            small, large = [take(service) for _ in range(5)][0], take(service, "Photo6x8")
+            print_(service, small, 4)
+            print_(service, large, 4)
+            print_(service, SimpleNamespace(id=uuid4()))  # any photo in the gallery
+            service.lock()
+            assert service.status()["locked"]
+        for _ in range(5):
+            with pytest.raises(UnlockError, match="can't find"):
+                service.unlock("77XYZ9")
+        with pytest.raises(UnlockError, match="Too many"):
+            service.unlock("77XYZ8")
+        post.assert_not_called()
+
+
+def test_override_setting(tmp_path):
+    file = tmp_path / "payment.env"
+    assert load_override_code(file) is None
+    for value, expected in (("77xyZ8", "77XYZ8"), ("R2B3", None), ("", None)):
+        file.write_text(f"OVERRIDE_CODE={value}\n")
+        assert load_override_code(file) == expected
 
 
 def test_settings(tmp_path):
