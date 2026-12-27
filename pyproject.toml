@@ -44,6 +44,7 @@ dependencies = [
   "pydantic-extra-types>=2.3.0",
   "pydantic-settings>=2.11,<2.17",
   "uvicorn[standard]>=0.50.0",                                                        # adds websockets and uvloop
+  "websockets>=15.0",                                                                      # amaran_light plugin
   "python-dotenv>=1.0.0",
   "pyserial~=3.5",
   "jsonref>=1.1.0",
@@ -73,6 +74,7 @@ photobooth = "photobooth.__main__:main"
 
 [project.entry-points.photobooth11]
 commander = 'photobooth.plugins.commander.commander'
+amaran_light = 'photobooth.plugins.amaran_light.amaran_light'
 gpio_lights = 'photobooth.plugins.gpio_lights.gpio_lights'
 wled = 'photobooth.plugins.wled.wled'
 filter_pilgram2 = 'photobooth.plugins.filter_pilgram2.filter_pilgram2'
