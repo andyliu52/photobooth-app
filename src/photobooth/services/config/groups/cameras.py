@@ -333,6 +333,37 @@ class GroupCameraDigicamcontrol(BaseModelCamera):
     )
 
 
+class GroupCameraSonyRemote(BaseModelCamera):
+    model_config = ConfigDict(title="Sony (USB)")
+
+    backend_type: Literal["SonyRemote"] = "SonyRemote"
+
+    helper_path: str = Field(
+        default="",
+        description="Path to sony_remote_helper.exe, which connects the app to Sony's Camera Remote SDK. Leave empty to use the folder in which build.ps1 installs it.",
+    )
+    save_to_memory_card: bool = Field(
+        default=False,
+        description="Also keep a copy of every photo on the memory card. The camera does not take photos without a card if enabled.",
+    )
+    capture_timeout: int = Field(
+        title="Capture Timeout (s)",
+        default=10,
+        ge=5,
+        le=60,
+        description="Maximum time to wait for the photo from the camera (seconds).",
+        json_schema_extra={"ui_schema_extra": {"slider": True}},
+    )
+    preview_framerate: int = Field(
+        title="Live Preview Frame Rate",
+        default=20,
+        ge=5,
+        le=30,
+        description="Lower values save CPU/GPU on the photobooth and on client devices.",
+        json_schema_extra={"computeIntense": True, "ui_schema_extra": {"slider": True}},
+    )
+
+
 class WigglecamNodes(BaseModel):
     model_config = ConfigDict(title="Wigglecam Node")
 
@@ -413,7 +444,7 @@ class GroupCameraOlympus(BaseModelCamera):
 
 BackendsBase = GroupCameraVirtual | GroupCameraPyav | GroupCameraWigglecam
 BackendsLinux = GroupCameraPicamera2 | GroupCameraV4l2 | GroupCameraGphoto2 | GroupCameraOlympus
-BackendsWindows = GroupCameraDigicamcontrol
+BackendsWindows = GroupCameraDigicamcontrol | GroupCameraSonyRemote
 BackendsDarwin = GroupCameraGphoto2
 if sys.platform == "win32":
     BackendsPlatform = BackendsBase | BackendsWindows
