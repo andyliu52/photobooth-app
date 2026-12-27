@@ -6,8 +6,7 @@ The camera backend **Sony (USB)** gives live preview and full-resolution photos 
 Sony does not allow to share the SDK, so it is not included here. You download it yourself and build a small helper program with it.
 The app starts this helper and exchanges commands and pictures with it.
 
-> [!IMPORTANT]
-> So far this was tested with a simulated camera only, neither with the real SDK nor with a real camera.
+Tested with a ZV-E10 II on Windows 11 and SDK 2.02.00. Other models supported by the SDK should work, but were not tested.
 
 ## Setup
 
@@ -35,7 +34,8 @@ The app starts this helper and exchanges commands and pictures with it.
    - Close other programs using the camera, like Imaging Edge Desktop.
 
 5. **Install Sony's USB driver.** Windows treats the camera as a media device by default, which the SDK cannot use. The driver is part of the SDK
-   download, follow the instructions of Sony included there. Afterwards the camera is listed under *libusbK USB Devices* in the Device Manager.
+   download, follow the instructions of Sony included there. Afterwards the camera is listed under *libusbK USB Devices* in the Device Manager, and no
+   longer in the File Explorer. Use a card reader to copy files from its card.
 
 6. **Select the camera in the app:** in the admin center, go to the camera configuration, add a backend of the type **Sony (USB)** and choose it for photos and for
    video and live preview.
@@ -51,6 +51,8 @@ The app starts this helper and exchanges commands and pictures with it.
 ## Troubleshooting
 
 The reasons are written to the log of the app.
+
+If installing the app with `uv sync` fails because of *onnxruntime*, the Python version is too new for it. Use `uv sync --python 3.13`.
 
 | Message | What to check |
 | --- | --- |
