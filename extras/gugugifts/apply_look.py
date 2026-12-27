@@ -9,10 +9,7 @@ import sys
 from pathlib import Path
 
 GUEST_BUTTONS = {"Photo4x6", "Strip2x6", "Photo6x8", "Print001", "Copies01"}
-HOME = (
-    '<div class="gg"><div class="gg-logo"><b>gugu</b><span>gifts</span></div>'
-    "<h1>Smile! Pick a print to&nbsp;start.</h1></div>"
-)
+HOME = '<div class="gg"><div class="gg-logo"><b>gugu</b><span>gifts</span></div><h1>Smile! Pick a print to&nbsp;start.</h1></div>'
 EMPTY = (
     '<div class="fixed-center text-center"><div class="gg-logo" style="font-size:7vw"><b>gugu</b><span>gifts</span></div>'
     '<div style="font-size:2vw;margin-top:3vh">No photos yet. Be the first!</div></div>'
