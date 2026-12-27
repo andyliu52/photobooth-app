@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import pytest
 from PIL import Image
 
 import photobooth
+from photobooth.appconfig import AppConfig
 
 SCRIPT = Path(photobooth.__file__).parent / "scripts" / "windows" / "dnp_print.py"
 PAGE = (1844, 1240)
@@ -13,10 +15,17 @@ LARGE_PAGE = (1844, 2436)
 PRINTERS = ["--photo-printer", "Photo", "--strip-printer", "Strips"]
 ALL_PRINTERS = [*PRINTERS, "--large-printer", "Large"]
 
-spec = importlib.util.spec_from_file_location("dnp_print", SCRIPT)
-assert spec and spec.loader
-dnp_print = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(dnp_print)
+
+def load_script(path: Path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+dnp_print = load_script(SCRIPT)
+add_print_layouts = load_script(SCRIPT.with_name("add_print_layouts.py"))
 
 
 @pytest.fixture
@@ -145,6 +154,20 @@ def test_check_prints_nothing(jobs, capsys, printers, count):
 def test_invalid_arguments(args):
     with pytest.raises(SystemExit):
         dnp_print.main([*args, *PRINTERS])
+
+
+def test_layouts_are_added_once_and_select_the_right_printer():
+    config = json.loads(AppConfig().model_dump_json())
+    collages, buttons = len(config["actions"]["collage"]), len(config["triggers"]["buttons"])
+
+    for _ in range(2):  # running it again must not add anything twice
+        config = add_print_layouts.add_print_layouts(config, "C:\\booth\\python.exe", "C:\\booth\\dnp_print.py")
+    validated = AppConfig.model_validate(config)
+
+    assert len(validated.actions.collage) == collages + 3
+    assert len(validated.triggers.buttons) == buttons + 3
+    shapes = [Image.new("RGB", (c.processing.canvas_width, c.processing.canvas_height)) for c in validated.actions.collage[-3:]]
+    assert [(dnp_print.is_strip(i), dnp_print.is_large(i)) for i in shapes] == [(False, False), (True, False), (False, True)]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="needs the Windows print system")

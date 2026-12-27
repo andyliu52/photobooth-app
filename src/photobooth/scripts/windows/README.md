@@ -74,3 +74,6 @@ For sharp 6x8 prints, raise the maximum still length under media processing from
 A 16:9 webcam photo printed directly loses about 8% on the left and on the right.
 
 If a print fails, the reason is in the app log.
+
+`add_print_layouts.py` in this folder does this step for an exported app config: it adds one layout and button per size,
+sets the command of both print actions and raises the still length.
