@@ -99,3 +99,37 @@ class R2Upload(Base):
     # last time R2 confirmed that the object exists
     confirmed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
     size: Mapped[int | None] = mapped_column(Integer, default=None)
+
+
+class PaidOrder(Base):
+    """What was bought with a receipt or a staff code, and how much of it is used."""
+
+    __tablename__ = "paidorders"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)  # receipt:<order id> or staff:<code>
+    receipt: Mapped[str | None] = mapped_column(String, index=True, default=None)  # to open it again without internet
+
+    standard: Mapped[int] = mapped_column(Integer, default=0)
+    large: Mapped[int] = mapped_column(Integer, default=0)
+    extra: Mapped[int] = mapped_column(Integer, default=0)  # additional prints of any size
+
+    standard_printed: Mapped[int] = mapped_column(Integer, default=0)
+    large_printed: Mapped[int] = mapped_column(Integer, default=0)
+    extra_printed: Mapped[int] = mapped_column(Integer, default=0)
+    standard_taken: Mapped[int] = mapped_column(Integer, default=0)
+    large_taken: Mapped[int] = mapped_column(Integer, default=0)
+
+    photos: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)  # id of the mediaitem: size, the newest is last
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, server_default=func.now())
+    opened_at: Mapped[datetime | None] = mapped_column(UtcDateTime, index=True, default=None)
+
+
+class StaffCode(Base):
+    """One-time code for redos and for sales that cannot be checked with Square."""
+
+    __tablename__ = "staffcodes"
+
+    code: Mapped[str] = mapped_column(String(8), primary_key=True)
+    kind: Mapped[str] = mapped_column(String)  # standard, large or print
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, server_default=func.now())
+    used_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)

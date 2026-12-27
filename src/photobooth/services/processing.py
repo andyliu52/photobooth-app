@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from queue import Empty, Full, Queue
 from threading import Event as threadingEvent
@@ -20,6 +20,7 @@ from .config.action_ids import ActionType, UnknownActionError
 from .config.config_id import ConfigId
 from .config.groups.actions import MultiImageJobControl
 from .information import InformationService
+from .payment import payment_service
 from .processor.animation import JobModelAnimation
 from .processor.base import JobModelBase
 from .processor.collage import JobModelCollage
@@ -45,9 +46,15 @@ ACTION_TO_MODEL: Mapping[ActionType, type[JobModelType]] = {
 
 
 class DbListenter:
-    def __init__(self, mediacollection_service: MediacollectionService, replaces: UUID | None = None):
+    def __init__(
+        self,
+        mediacollection_service: MediacollectionService,
+        replaces: UUID | None = None,
+        on_saved: Callable[[list[Mediaitem]], None] | None = None,
+    ):
         self._mediacollection_service = mediacollection_service
         self._replaces = replaces
+        self._on_saved = on_saved
 
     def on_exit_state(self, source: State, target: State, model: JobModelBase):
         if source.id == ProcessingMachine.completed.id:
@@ -56,6 +63,9 @@ class DbListenter:
 
                 for items in model._result_mediaitems:
                     self._mediacollection_service.add_item(items)  # and to the db.
+
+                if self._on_saved:
+                    self._on_saved(model._result_mediaitems)
 
                 if self._replaces:
                     self._delete_replaced(self._replaces)
@@ -276,6 +286,8 @@ class ProcessingService(BaseService):
         if action_type == "share":
             raise UnknownActionError(action_id)
 
+        payment_service.check_capture(action_id)
+
         if background:
             action = with_background(action, background)
 
@@ -291,7 +303,9 @@ class ProcessingService(BaseService):
             )
             jobmodel._status_sm.add_listener(FrontendNotifierEventHooks())
             jobmodel._status_sm.add_listener(PluginEventHooks())
-            jobmodel._status_sm.add_listener(DbListenter(self._mediacollection_service, replaces))
+            jobmodel._status_sm.add_listener(
+                DbListenter(self._mediacollection_service, replaces, lambda items: payment_service.photo_saved(action_id, items))
+            )
 
             logger.info(f"trigger {action_type=}, {action_id=}, starting job model: {jobmodel=}")
             self._workflow_jobmodel = jobmodel

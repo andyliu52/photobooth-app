@@ -68,6 +68,13 @@ def test_index_loads_photo_buttons_before_background_picker(client: TestClient):
     assert "javascript" in response.headers["content-type"]
 
 
+def test_index_loads_payment_lock_last(client: TestClient):
+    response = client.get("../")
+    assert response.text.index("/background-picker.js") < response.text.index("/payment-lock.js")
+    assert "javascript" in client.get("../payment-lock.js").headers["content-type"]
+    assert "html" in client.get("../staff-codes").headers["content-type"]
+
+
 def test_index_loads_background_picker(client: TestClient):
     response = client.get("../")
     assert response.text.count('src="/background-picker.js"') == 1

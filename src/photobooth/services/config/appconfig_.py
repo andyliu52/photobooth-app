@@ -20,6 +20,7 @@ from .groups.cameras import GroupCameras
 from .groups.common import GroupCommon
 from .groups.mediaprocessing import GroupMediaprocessing
 from .groups.misc import GroupMisc
+from .groups.payment import GroupPayment
 from .groups.share import GroupShare
 from .groups.triggers import GroupTriggers, default_triggers
 from .groups.uisettings import GroupUiSettings
@@ -50,6 +51,7 @@ class AppConfig(BaseConfig):
             common="Common",
             actions="Actions",
             share="Share",
+            payment="Payment",
             triggers="Triggers",
             mediaprocessing="Media Processing",
             uisettings="User Interface",
@@ -64,6 +66,7 @@ class AppConfig(BaseConfig):
     common: GroupCommon = Field(default_factory=GroupCommon)
     actions: GroupActions = Field(default_factory=GroupActions)
     share: GroupShare = Field(default_factory=GroupShare)
+    payment: GroupPayment = Field(default_factory=GroupPayment)
     triggers: GroupTriggers = Field(default_factory=default_triggers)
     mediaprocessing: GroupMediaprocessing = Field(default_factory=GroupMediaprocessing)
     uisettings: GroupUiSettings = Field(default_factory=GroupUiSettings)

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff codes</title>
+<style>
+  body { max-width: 900px; margin: 0 auto; padding: 24px; font: 16px/1.5 system-ui, sans-serif; color: #333; }
+  form, .tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 16px 0; }
+  label { display: grid; gap: 4px; }
+  input, select, button { font: inherit; padding: 8px 12px; }
+  h2 { margin: 28px 0 4px; break-after: avoid; }
+  ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; padding: 0; list-style: none; }
+  li { padding: 8px; border: 1px solid #999; border-radius: 6px; font: 600 18px/1.3 ui-monospace, monospace; break-inside: avoid; }
+  li::before { content: "☐ "; }
+  [hidden] { display: none !important; }
+  @media print { .screen { display: none !important; } body { padding: 0; } }
+</style>
+</head>
+<body>
+<h1>Photo booth staff codes</h1>
+<p>Each code works once. Cross it off when you give it to a customer. Keep this sheet at the register.</p>
+<form id="login" class="screen">
+  <label>Admin password <input id="password" type="password" autocomplete="current-password" required></label>
+  <button>Sign in</button>
+</form>
+<p id="error" class="screen" role="alert"></p>
+<main id="main" hidden>
+  <form id="create" class="screen">
+    <label>For <select id="kind"></select></label>
+    <label>How many <input id="count" type="number" min="1" max="200" value="20" required></label>
+    <button>Create codes</button>
+  </form>
+  <div class="tools screen">
+    <button id="print" type="button">Print this sheet</button>
+    <button id="delete" type="button">Cancel all unused codes</button>
+  </div>
+  <div id="codes"></div>
+</main>
+<script>
+  const KINDS = {
+    print: ['One more print', 'Reopens the last photo taken, for a print jam, a bad print or an extra print bought later.'],
+    standard: ['Photo session', 'One 4x6 or one pair of strips. For when the receipt cannot be checked.'],
+    large: ['Large photo session', 'One 6x8. For when the receipt cannot be checked.'],
+  };
+  const byId = (id) => document.getElementById(id);
+  let token;
+
+  const request = async (path, options = {}) => {
+    byId('error').textContent = '';
+    const response = await fetch(`/api/admin/${path}`, { ...options, headers: { ...options.headers, ...(token && { Authorization: `Bearer ${token}` }) } });
+    if (!response.ok) throw new Error(response.status === 401 ? 'Wrong password, or signed in too long ago.' : `That did not work (${response.status}).`);
+    return response.status === 204 ? null : response.json();
+  };
+  const attempt = (action) => async (event) => {
+    event.preventDefault();
+    try { await action(); } catch (error) { byId('error').textContent = error.message; }
+  };
+  const show = (codes) => {
+    byId('codes').replaceChildren(...Object.entries(KINDS).flatMap(([kind, [title, use]]) => {
+      const own = codes.filter((code) => code.kind === kind);
+      if (!own.length) return [];
+      const heading = Object.assign(document.createElement('h2'), { textContent: title });
+      const list = document.createElement('ul');
+      list.append(...own.map(({ code }) => Object.assign(document.createElement('li'), { textContent: `${code.slice(0, 4)} ${code.slice(4)}` })));
+      return [heading, Object.assign(document.createElement('div'), { textContent: use }), list];
+    }));
+    byId('main').hidden = false;
+    byId('login').hidden = true;
+  };
+
+  for (const [kind, [title]] of Object.entries(KINDS)) byId('kind').append(new Option(title, kind));
+  byId('login').addEventListener('submit', attempt(async () => {
+    token = null;
+    const body = new URLSearchParams({ username: 'admin', password: byId('password').value });
+    token = (await request('auth/token', { method: 'POST', body })).access_token;
+    show(await request('payment/staffcodes'));
+  }));
+  byId('create').addEventListener('submit', attempt(async () => {
+    const body = JSON.stringify({ kind: byId('kind').value, count: Number(byId('count').value) });
+    show(await request('payment/staffcodes', { method: 'POST', body, headers: { 'Content-Type': 'application/json' } }));
+  }));
+  byId('delete').addEventListener('click', attempt(async () => {
+    if (!confirm('Cancel all unused codes? The printed sheet stops working.')) return;
+    await request('payment/staffcodes', { method: 'DELETE' });
+    show([]);
+  }));
+  byId('print').addEventListener('click', () => window.print());
+</script>
+</body>
+</html>

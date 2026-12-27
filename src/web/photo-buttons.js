@@ -53,14 +53,17 @@
   });
 
   // The numbers of copies this print button offers, or none if it does not use them.
-  const getChoices = async (actionId) => {
+  // With paid sessions, not more than the prints that are left for this photo.
+  const getChoices = async (actionId, mediaitemId) => {
     const response = await originalFetch('/api/config');
     if (!response.ok) return [];
     const action = (await response.json()).share.actions.find(({ id }) => id === actionId);
     const copies = action?.processing.parameters.find(({ key, ui_type }) => key === 'copies' && ui_type === 'int');
     if (!copies) return [];
     const first = parseInt(copies.valid_min) || 1;
-    const last = Math.min(parseInt(copies.valid_max) || 1, first + MAX_CHOICES - 1);
+    const payment = await (await originalFetch('/api/payment/status')).json();
+    const paid = payment.enabled ? payment[payment.photos?.[mediaitemId]]?.prints ?? 0 : Infinity;
+    const last = Math.min(parseInt(copies.valid_max) || 1, first + MAX_CHOICES - 1, Math.max(paid, first));
     return Array.from({ length: Math.max(last - first + 1, 0) }, (_, index) => first + index);
   };
 
@@ -106,7 +109,7 @@
     open = true;
     let copies;
     try {
-      const [choices, strip] = await Promise.all([getChoices(actionId), isStrip(mediaitemId)]);
+      const [choices, strip] = await Promise.all([getChoices(actionId, mediaitemId), isStrip(mediaitemId)]);
       if (choices.length > 1) copies = await choose(choices, strip);
     } catch (error) {
       console.warn('could not offer the number of prints, using the default', error);

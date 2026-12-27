@@ -18,6 +18,7 @@ from .base import BaseService
 from .config.action_ids import UnknownActionError
 from .config.config_id import ConfigId
 from .config.groups.share import ShareConfigurationSet
+from .payment import payment_service
 from .sse import sse_service
 from .sse.sse_ import SseEventTranslateableFrontendNotification
 
@@ -47,7 +48,16 @@ class ShareService(BaseService):
             raise UnknownActionError(action_id)
 
         with self._action_locks.setdefault(action_id, Lock()):
-            self._share(mediaitem, action_config, parameters)
+            with payment_service.paid_prints(mediaitem, self._count_copies(action_config, parameters)):
+                self._share(mediaitem, action_config, parameters)
+
+    @staticmethod
+    def _count_copies(action_config: ShareConfigurationSet, parameters: dict[str, str] | None) -> int:
+        default = next((p.default for p in action_config.processing.parameters if p.key == "copies"), "1")
+        try:
+            return max(1, int((parameters or {}).get("copies", default)))
+        except ValueError:
+            return 1  # not a number, so it is refused before anything is printed
 
     def _share(self, mediaitem: Mediaitem, action_config: ShareConfigurationSet, parameters: dict[str, str] | None):
         action_id = action_config.id

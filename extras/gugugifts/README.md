@@ -31,3 +31,22 @@ Run this in PowerShell, in the folder of the app:
 4. Open the app with **Photobooth**.
 
 To open the admin login, tap the logo on the start screen five times quickly.
+
+## Paid sessions
+
+The booth can stay locked until a guest types the number of a paid Square receipt or a staff code. It is off by default.
+
+1. In Square, add three items with exactly these names: **Photo session**, **Large photo session** and **Extra print**.
+2. Let the booth ask the website about receipts. Create `C:\Users\<user>\.photobooth\payment.env` with the two lines below. The key is
+   the same as `BOOTH_API_KEY` of the website. Keep it off GitHub. Without this file only staff codes work.
+
+   ```text
+   RECEIPT_CHECK_URL=https://api.gugugifts.com/api/booth/receipt
+   RECEIPT_CHECK_KEY=<key>
+   ```
+
+3. Open `/staff-codes` on the booth, sign in with the admin password, create codes and print the sheet for the register.
+   Anyone who knows the admin password can create codes, so don't leave it at the default.
+4. In the admin center, enable **Payment > Lock the Booth**.
+
+One session is one print and up to three tries. The counters are kept on the booth, so they survive a restart.
