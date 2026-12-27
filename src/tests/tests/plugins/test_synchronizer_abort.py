@@ -1,5 +1,6 @@
 """Stopping during a transfer must not leave incomplete files on the remote. Uses the real rclone, also to serve the remotes."""
 
+import os
 import socket
 import subprocess
 import time
@@ -170,3 +171,29 @@ def test_remove_incomplete_file(fs_description: str, size: int | None, removed: 
     remove_incomplete_file(rclone, "remote:", "media/x.jpg", 10)
 
     assert ("operations/deletefile" in [call.args[0] for call in rclone._post.call_args_list]) is removed
+
+
+def test_regular_sync_max_age_ignores_old_files(tmp_path: Path, synchronizer: Synchronizer):
+    """Files the remote expired are not uploaded again, old remote files are kept, recent ones are mirrored."""
+    assert synchronizer._rclone_client
+    target = tmp_path / "remote"
+    (target / "media").mkdir(parents=True)
+    Path("media/video.mp4").unlink()
+    two_days_ago = time.time() - 48 * 3600
+
+    for file, old in {
+        Path("media/new.jpg"): False,
+        Path("media/expired.jpg"): True,
+        target / "media/deleted_locally.jpg": False,
+        target / "media/old_remote.jpg": True,
+    }.items():
+        file.write_bytes(b"image")
+        if old:
+            os.utime(file, (two_days_ago, two_days_ago))
+
+    remotes = [RemoteConfig(enabled=True, name=f"{target.as_posix()}/", subdir="", regular_sync_max_age_hours=24, shareconfig=ShareConfig())]
+    synchronizer._regular_sync = ThreadedRegularSync(
+        rclone=synchronizer._rclone_client, fullsync_remotes=remotes, sync_interval_s=999, usb_drive_change_monitor=False
+    )
+
+    _wait_until(lambda: set(_files(target)) == {"media/new.jpg", "media/old_remote.jpg"})
