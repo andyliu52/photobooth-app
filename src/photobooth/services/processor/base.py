@@ -12,6 +12,7 @@ from statemachine import Event
 from ... import PATH_CAMERA_ORIGINAL, PATH_PROCESSED
 from ...appconfig import appconfig
 from ...database.models import Mediaitem, MediaitemTypes
+from ...plugins import pm as pluggy_pm
 from ...utils.countdowntimer import CountdownTimer
 from ...utils.helper import filename_str_time
 from ..collection import Cache
@@ -208,7 +209,9 @@ class JobModelBase(ABC, Generic[T]):
         # countdown because delay of camera is longer than desired countdown
         _offset = offset if (offset <= duration_user) else duration_user
 
-        self._countdown_timer.start(duration=(duration_user - _offset))
+        duration = duration_user - _offset
+        self._countdown_timer.start(duration=duration)
+        pluggy_pm.hook.sm_countdown_started(duration=duration)
 
     def wait_countdown_finished(self):
         self._countdown_timer.wait_countdown_finished()

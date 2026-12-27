@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 REQUEST_TIMEOUT = 4
 COMMAND_INTERVAL = 0.25  # a light processes one command every 200ms, if there are more only the last one is applied
+FADE_MARGIN = 0.5  # the fade ends this many seconds before the capture, so the camera can adapt to the final brightness
 
 
 class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
@@ -31,10 +32,12 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
         self._node_id: str | None = None
 
         self._job_running: bool = False
+        self._fade_start: float = 0.0
+        self._fade_duration: float = 0.0
         self._last_job_activity: float = time.monotonic()
 
         # the brightness that was sent to the light last, 0 if turned off, None if nothing was sent on this connection yet.
-        self._applied_brightness: int | None = None
+        self._applied_brightness: float | None = None
 
     def __str__(self):
         return f"Amaran Light ({self._config.common.light_name})"
@@ -47,7 +50,7 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
             logger.info("amaran light plugin disabled")
             return
 
-        self._set_job_running(False)
+        self._end_job()
 
         super().start()
 
@@ -59,20 +62,34 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
 
     @hookimpl
     def sm_on_enter_state(self, source: State, target: State, event: Event):
-        if target.id == "counting":
-            self._set_job_running(True)
-        elif target.id == "finished":
-            self._set_job_running(False)
+        if target.id == "finished":
+            self._end_job()
 
-    def _set_job_running(self, running: bool):
-        """Returns immediately, the service thread talks to the light so it cannot delay a capture."""
+    @hookimpl
+    def sm_countdown_started(self, duration: float):
+        # a job with several captures has several countdowns, the light stays bright after the first one.
+        if not self._job_running:
+            self._start_job(duration)
+
+    # these return immediately, the service thread talks to the light so it cannot delay a capture.
+    def _start_job(self, countdown: float):
+        self._fade_start = time.monotonic()
+        self._fade_duration = max(0.0, countdown - FADE_MARGIN)
+        self._job_running = True
+
+    def _end_job(self):
         self._last_job_activity = time.monotonic()
-        self._job_running = running
+        self._job_running = False
 
-    def _wanted_brightness(self) -> int:
+    def _wanted_brightness(self) -> float:
         """Brightness in percent, 0 turns the light off."""
         if self._job_running:
-            return self._config.common.capture_brightness
+            idle, capture = self._config.common.idle_brightness, self._config.common.capture_brightness
+            elapsed = time.monotonic() - self._fade_start
+            if elapsed >= self._fade_duration:
+                return capture
+
+            return round(idle + (capture - idle) * elapsed / self._fade_duration, 1)  # the light has steps of 0.1%
 
         turn_off_after = self._config.common.turn_off_after
         if turn_off_after:
@@ -119,7 +136,7 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
             except TimeoutError:
                 pass
 
-    def _apply_brightness(self, percent: int):
+    def _apply_brightness(self, percent: float):
         if percent == 0:
             self._request("set_sleep", {"sleep": True})
             self._stop_event.wait(COMMAND_INTERVAL)
@@ -130,7 +147,7 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
             self._request("set_sleep", {"sleep": False})
             self._stop_event.wait(COMMAND_INTERVAL)
 
-        self._request("set_intensity", {"intensity": percent * 10})
+        self._request("set_intensity", {"intensity": round(percent * 10)})
         self._stop_event.wait(COMMAND_INTERVAL)
 
         logger.debug(f"set amaran light to {percent}%")

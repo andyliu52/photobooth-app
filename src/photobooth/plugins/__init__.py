@@ -74,6 +74,10 @@ class PluginStatemachineSpec:
     ) -> None:
         """job processor after a transition took place. for details see python statemachine library"""
 
+    @hookspec
+    def sm_countdown_started(self, duration: float) -> None:
+        """a countdown was started in the job. duration is the time in seconds until the camera is triggered"""
+
 
 class PluginAcquisitionSpec:
     @hookspec
