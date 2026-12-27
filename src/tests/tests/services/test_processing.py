@@ -4,6 +4,7 @@ from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from unittest.mock import Mock, patch
+from uuid import UUID, uuid4
 
 import pytest
 from PIL import Image
@@ -111,6 +112,46 @@ def test_capture(_container: Container):
 
     with Image.open(phase2_item.processed, formats=["JPEG"]) as img:
         img.verify()
+
+
+def _take_collage(service: ProcessingService, replaces: UUID | None = None):
+    service.trigger_action(appconfig.actions.collage[0].id, replaces=replaces)
+    service.wait_until_job_finished()
+
+
+def test_retake_deletes_replaced_photo_with_its_captures(_container: Container, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(appconfig.actions.collage[0].jobcontrol, "ask_approval_each_capture", False)
+    collection = _container.mediacollection_service
+    _take_collage(_container.processing_service)
+    kept = collection.get_item_latest()
+    _take_collage(_container.processing_service)
+    first = collection.get_item_latest()
+
+    _take_collage(_container.processing_service, replaces=first.id)
+
+    assert collection.get_item_latest().id != first.id
+    assert collection.get_items_relto_job(first.job_identifier) == []
+    assert not first.processed.exists()
+    assert collection.get_item(kept.id)
+
+
+def test_failed_retake_keeps_photo(_container: Container, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(appconfig.actions.collage[0].jobcontrol, "ask_approval_each_capture", False)
+    collection = _container.mediacollection_service
+    _take_collage(_container.processing_service)
+    first = collection.get_item_latest()
+
+    with patch.object(_container.acquisition_service, "wait_for_still_file", side_effect=RuntimeError("mock error")):
+        _take_collage(_container.processing_service, replaces=first.id)
+
+    assert collection.get_item_latest().id == first.id
+
+
+def test_retake_of_unknown_photo_keeps_new_one(_container: Container, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(appconfig.actions.collage[0].jobcontrol, "ask_approval_each_capture", False)
+    count = _container.mediacollection_service.count()
+    _take_collage(_container.processing_service, replaces=uuid4())
+    assert _container.mediacollection_service.count() > count
 
 
 def test_capture_zero_countdown(_container: Container):

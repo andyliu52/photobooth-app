@@ -77,9 +77,9 @@ def test_api_action_with_background(client: TestClient, scenes: Path):
     action_id = appconfig.actions.collage[0].id
     with patch.object(container.processing_service, "trigger_action") as mock:
         assert client.get(f"/actions/{action_id}").status_code == 200
-        mock.assert_called_with(action_id, None)
+        mock.assert_called_with(action_id, None, None)
         assert client.get(f"/actions/{action_id}?background=farm.png").status_code == 200
-        mock.assert_called_with(action_id, scenes / "farm.png")
+        mock.assert_called_with(action_id, scenes / "farm.png", None)
         mock.reset_mock()
         assert client.get(f"/actions/{action_id}?background=missing.png").status_code == 404
         mock.assert_not_called()

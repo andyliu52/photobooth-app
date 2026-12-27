@@ -1,6 +1,7 @@
 import logging
 from unittest import mock
 from unittest.mock import patch
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
@@ -80,3 +81,12 @@ def test_invalid_action_ids(client: TestClient):
     assert client.get("/actions/image/0").status_code == 404
     assert client.get("/actions/Unknown1").status_code == 404
     assert client.get(f"/actions/{appconfig.share.actions[0].id}").status_code == 404
+
+
+def test_retake_passes_replaced_photo(client: TestClient):
+    replaces = uuid4()
+    with patch.object(container.processing_service, "trigger_action") as mock:
+        assert client.get(f"/actions/{appconfig.actions.collage[0].id}?replaces={replaces}").status_code == 200
+        mock.assert_called_once_with(appconfig.actions.collage[0].id, None, replaces)
+
+        assert client.get(f"/actions/{appconfig.actions.collage[0].id}?replaces=invalid").status_code == 422
