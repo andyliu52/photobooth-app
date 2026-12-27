@@ -16,6 +16,11 @@ MediaitemTypes = Literal["image", "collage", "animation", "video", "multicamera"
 
 DimensionTypes = Literal["full", "preview", "thumbnail"]
 
+# pending:  waiting for the upload or its confirmation
+# uploaded: R2 confirmed that the object exists with the expected size
+# skipped:  will not be uploaded, for example because the photo was edited or deleted before
+R2UploadStatus = Literal["pending", "uploaded", "skipped"]
+
 
 class PathType(TypeDecorator):
     impl = String
