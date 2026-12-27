@@ -9,7 +9,9 @@ import photobooth
 
 SCRIPT = Path(photobooth.__file__).parent / "scripts" / "windows" / "dnp_print.py"
 PAGE = (1844, 1240)
+LARGE_PAGE = (1844, 2436)
 PRINTERS = ["--photo-printer", "Photo", "--strip-printer", "Strips"]
+ALL_PRINTERS = [*PRINTERS, "--large-printer", "Large"]
 
 spec = importlib.util.spec_from_file_location("dnp_print", SCRIPT)
 assert spec and spec.loader
@@ -29,7 +31,7 @@ def jobs(monkeypatch):
 
     monkeypatch.setattr(dnp_print, "open_printer", open_printer)
     monkeypatch.setattr(dnp_print, "close_printer", lambda hdc: None)
-    monkeypatch.setattr(dnp_print, "get_page", lambda hdc: (PAGE, (300, 300)))
+    monkeypatch.setattr(dnp_print, "get_page", lambda hdc: (LARGE_PAGE if opened[-1] == "Large" else PAGE, (300, 300)))
     monkeypatch.setattr(dnp_print, "print_sheet", lambda hdc, sheet, job_name, copies: jobs.append((opened[-1], sheet, copies)))
     return jobs
 
@@ -48,6 +50,29 @@ def test_size_selects_printer(tmp_path, jobs, size, printer):
 
     [(used_printer, sheet, copies)] = jobs
     assert (used_printer, sheet.size, copies) == (printer, PAGE, 2)
+
+
+@pytest.mark.parametrize(
+    ("size", "printer", "page"),
+    [
+        ((1844, 2436), "Large", LARGE_PAGE),
+        ((2436, 1844), "Large", LARGE_PAGE),
+        ((1600, 1200), "Large", LARGE_PAGE),
+        ((1844, 1240), "Photo", PAGE),
+        ((6192, 4128), "Photo", PAGE),
+        ((620, 1844), "Strips", PAGE),
+    ],
+)
+def test_size_selects_printer_with_6x8(tmp_path, jobs, size, printer, page):
+    assert dnp_print.main([save_image(tmp_path / "image.png", size), *ALL_PRINTERS]) == 0
+
+    [(used_printer, sheet, _)] = jobs
+    assert (used_printer, sheet.size) == (printer, page)
+
+
+def test_4_to_3_image_prints_as_4x6_without_large_printer(tmp_path, jobs):
+    assert dnp_print.main([save_image(tmp_path / "image.png", (1600, 1200)), *PRINTERS]) == 0
+    assert jobs[0][0] == "Photo"
 
 
 @pytest.mark.parametrize("page_size", [PAGE, PAGE[::-1], (3688, 2480)])
@@ -102,9 +127,17 @@ def test_wrong_paper_size_is_rejected(tmp_path, jobs, monkeypatch, capsys):
     assert closed == [1]
 
 
-def test_check_prints_nothing(jobs, capsys):
-    assert dnp_print.main([*PRINTERS, "--check"]) == 0
-    assert capsys.readouterr().out.count("OK") == 2
+def test_large_printer_with_wrong_paper_size_is_rejected(jobs, monkeypatch, capsys):
+    monkeypatch.setattr(dnp_print, "get_page", lambda hdc: (PAGE, (300, 300)))
+
+    assert dnp_print.main([*ALL_PRINTERS, "--check"]) == 1
+    assert "Set the paper size to 6x8" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("printers", "count"), [(PRINTERS, 2), (ALL_PRINTERS, 3)])
+def test_check_prints_nothing(jobs, capsys, printers, count):
+    assert dnp_print.main([*printers, "--check"]) == 0
+    assert capsys.readouterr().out.count("OK") == count
     assert jobs == []
 
 
