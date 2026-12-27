@@ -32,7 +32,7 @@ def fullscreen_button_js():
 
 @static_router.get("/")
 def index():
-    """Serve index.html of the bundled frontend, plus the script that adds the full-screen button."""
+    """Serve index.html of the bundled frontend, plus the script for the hidden full-screen button."""
     html = WEB_PATH.joinpath("frontend", "index.html").read_text(encoding="utf-8")
     html = html.replace("</body>", '<script src="/fullscreen-button.js"></script></body>')
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
