@@ -9,7 +9,7 @@ from ...database.models import Mediaitem
 from ...plugins import pm as pluggy_pm
 from ...services.config.action_ids import UnknownActionError
 from ...services.config.config_id import ConfigId
-from ...utils.exceptions import ShareCommandError, ShareParameterError, WrongMediaTypeError
+from ...utils.exceptions import PrintSizeOffError, ShareCommandError, ShareParameterError, WrongMediaTypeError
 from ...utils.linkcheck import filter_reachable
 
 logger = logging.getLogger(__name__)
@@ -21,6 +21,8 @@ def _share(mediaitem: Mediaitem, action_id: ConfigId, parameters: dict[str, str]
         container.share_service.share(mediaitem, action_id, parameters)
     except UnknownActionError as exc:
         raise HTTPException(status_code=404, detail="Unknown action ID") from exc
+    except PrintSizeOffError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ShareParameterError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except ShareCommandError as exc:

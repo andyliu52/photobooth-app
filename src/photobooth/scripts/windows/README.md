@@ -77,3 +77,9 @@ If a print fails, the reason is in the app log.
 
 `add_print_layouts.py` in this folder does this step for an exported app config: it adds one layout and button per size,
 sets the command of both print actions and raises the still length.
+
+## Choose the sizes guests can use
+
+With these layouts, the admin dashboard shows a **Print sizes** card with a switch for each size. For example, switch 6x8 off while
+4x6 media is loaded. The change applies right away: the button leaves the start screen, and the app refuses to take or print that
+size, also from the gallery. The switches are the same setting as `enabled` under Triggers > UI buttons.
