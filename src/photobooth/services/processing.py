@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Mapping
+from pathlib import Path
 from queue import Empty, Full, Queue
 from threading import Event as threadingEvent
 from threading import Lock, Thread
@@ -12,6 +13,7 @@ from ..database.models import Mediaitem
 from ..plugins import pm as pluggy_pm
 from ..utils.exceptions import ProcessMachineOccupiedError, UserInputNotRequestedError
 from .acquisition import AcquisitionService
+from .backgrounds import with_background
 from .base import BaseService
 from .collection import MediacollectionService
 from .config.action_ids import ActionType, UnknownActionError
@@ -251,10 +253,14 @@ class ProcessingService(BaseService):
                 client=client,
             )
 
-    def trigger_action(self, action_id: ConfigId):
+    def trigger_action(self, action_id: ConfigId, background: Path | None = None):
+        """Start a job. If a background image is given, it replaces the real background of the photos."""
         action_type, action = appconfig.resolve_action(action_id)
         if action_type == "share":
             raise UnknownActionError(action_id)
+
+        if background:
+            action = with_background(action, background)
 
         # Reserve the capture before building the model. Once started, the worker releases the lock.
         if not self._job_lock.acquire(blocking=False):

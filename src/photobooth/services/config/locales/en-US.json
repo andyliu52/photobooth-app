@@ -367,6 +367,8 @@
   "app.GroupUiSettings._title": "Personalize the User Interface",
   "app.GroupUiSettings.admin_button_invisible.description": "If the button is shown, it can still be made invisible. If enabled, the button is fully transparent; click it 5 times in quick succession (less than 500 ms apart) to open the admin login.",
   "app.GroupUiSettings.admin_button_invisible.title": "Admin Button Invisible",
+  "app.GroupUiSettings.background_picker_enable.description": "Ask guests for a scene before the photo and replace the real background with it. The scenes are the images in the folder userdata/backgrounds and the file name is shown to guests. Without images nothing is asked.",
+  "app.GroupUiSettings.background_picker_enable.title": "Let Guests Choose a Background",
   "app.GroupUiSettings.enable_automatic_slideshow.description": "Enable a random slideshow after some time without any user interaction.",
   "app.GroupUiSettings.enable_automatic_slideshow.title": "Enable Automatic Slideshow",
   "app.GroupUiSettings.enable_livestream_when_active.description": "When countdown or capture is active, the camera's live preview is displayed.",
