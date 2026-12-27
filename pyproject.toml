@@ -67,6 +67,7 @@ dependencies = [
   "httpx2",
   "pywin32; platform_system == 'Windows'",
   "olympuswifi>=1.0.2",
+  "boto3>=1.40", # r2_upload plugin
 ]
 
 [project.scripts]
@@ -80,6 +81,7 @@ wled = 'photobooth.plugins.wled.wled'
 filter_pilgram2 = 'photobooth.plugins.filter_pilgram2.filter_pilgram2'
 filter_ai_restyler = 'photobooth.plugins.filter_ai_restyler.filter_ai_restyler'
 synchronizer = 'photobooth.plugins.synchronizer.synchronizer'
+r2_upload = 'photobooth.plugins.r2_upload.r2_upload'
 
 
 [project.urls]

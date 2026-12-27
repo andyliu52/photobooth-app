@@ -8,7 +8,7 @@ from sqlalchemy.dialects.sqlite import JSON
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.sql import func
 
-from .types import DimensionTypes, MediaitemTypes, PathType, UtcDateTime
+from .types import DimensionTypes, MediaitemTypes, PathType, R2UploadStatus, UtcDateTime
 
 
 class Base(DeclarativeBase):
@@ -79,3 +79,23 @@ class Cacheditem(Base):
 
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__}> filepath: {self.filepath}, dimension: {self.dimension}"
+
+
+class R2Upload(Base):
+    """Public name of a photo in the R2 bucket, one per revision.
+
+    Not linked to the mediaitem on purpose: the row stays if the photo is deleted locally, because the uploaded copy stays online.
+    """
+
+    __tablename__ = "r2uploads"
+
+    mediaitem_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    # set before the first upload attempt, so retries and restarts use the same name.
+    object_name: Mapped[str | None] = mapped_column(String, unique=True, default=None)
+    status: Mapped[R2UploadStatus] = mapped_column(String, default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, server_default=func.now())
+    # last time R2 confirmed that the object exists
+    confirmed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+    size: Mapped[int | None] = mapped_column(Integer, default=None)
