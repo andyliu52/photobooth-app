@@ -1,5 +1,6 @@
 from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,6 +8,7 @@ from PIL import Image
 
 from photobooth.appconfig import appconfig
 from photobooth.container import container
+from photobooth.database.models import Mediaitem
 from photobooth.services import backgrounds
 from photobooth.services.backgrounds import BackgroundNotFoundError, find_background, list_backgrounds, with_background
 
@@ -83,3 +85,59 @@ def test_api_action_with_background(client: TestClient, scenes: Path):
         mock.reset_mock()
         assert client.get(f"/actions/{action_id}?background=missing.png").status_code == 404
         mock.assert_not_called()
+
+
+def _take(action_id: str) -> Mediaitem:
+    container.processing_service.trigger_action(action_id)
+    container.processing_service.wait_until_job_finished()
+    return container.mediacollection_service.get_item_latest()
+
+
+@pytest.fixture()
+def no_countdown(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    for action in (appconfig.actions.image[0], appconfig.actions.collage[0]):
+        monkeypatch.setattr(action.jobcontrol, "countdown_capture", 0)
+    monkeypatch.setattr(appconfig.actions.collage[0].jobcontrol, "countdown_capture_second_following", 0)
+    monkeypatch.setattr(appconfig.actions.collage[0].jobcontrol, "ask_approval_each_capture", False)
+
+
+@pytest.mark.parametrize("kind", ["image", "collage"])
+def test_change_background(client: TestClient, no_countdown, kind: str, scenes: Path):
+    item = _take(getattr(appconfig.actions, kind)[0].id)
+    prefix = "capture_" if kind == "collage" else ""
+    count = container.mediacollection_service.count()
+    before = item.processed.read_bytes()
+    size = Image.open(item.processed).size
+
+    assert client.post(f"/backgrounds/change/{item.id}?background=farm.png").status_code == 200
+    changed = container.mediacollection_service.get_item(item.id)
+    assert changed.revision == item.revision + 1
+    assert changed.pipeline_config[f"{prefix}img_background_file"] == str(scenes / "farm.png")
+    assert changed.processed.read_bytes() != before
+    assert Image.open(changed.processed).size == size
+
+    assert client.post(f"/backgrounds/change/{item.id}?background=").status_code == 200
+    changed = container.mediacollection_service.get_item(item.id)
+    assert not changed.pipeline_config[f"{prefix}remove_background"] and not changed.pipeline_config[f"{prefix}img_background_enable"]
+    assert container.mediacollection_service.count() == count
+
+
+def test_failed_change_keeps_photo(client: TestClient, no_countdown):
+    item = _take(appconfig.actions.collage[0].id)
+    before = item.processed.read_bytes()
+
+    assert client.post(f"/backgrounds/change/{item.id}?background=missing.png").status_code == 404
+    assert client.post(f"/backgrounds/change/{item.id}?background=broken.jpg").status_code == 500
+    captures = [part.captured_original for part in container.mediacollection_service.get_items_relto_job(item.job_identifier)]
+    next(file for file in captures if file).unlink()
+    assert client.post(f"/backgrounds/change/{item.id}?background=farm.png").status_code == 409
+
+    unchanged = container.mediacollection_service.get_item(item.id)
+    assert unchanged.processed.read_bytes() == before
+    assert unchanged.revision == item.revision
+
+
+def test_change_background_of_unknown_photo_or_if_disabled(client: TestClient):
+    assert client.post(f"/backgrounds/change/{uuid4()}?background=farm.png").status_code == 404
+    with patch.object(appconfig.uisettings, "background_picker_enable", False):
+        assert client.post(f"/backgrounds/change/{uuid4()}?background=farm.png").status_code == 403

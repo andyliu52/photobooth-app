@@ -1,4 +1,5 @@
 // Lets guests choose a scene before their photo, which then replaces the real background.
+// The "Background" button below a new photo changes the scene afterwards, without taking the photo again.
 // Kept apart from the bundled frontend, which its build replaces. The backend adds this script to index.html.
 // It holds back the request that starts a photo until a scene is chosen, so every button and key that takes a photo is covered.
 (() => {
@@ -39,6 +40,14 @@
     #background-picker button:active { outline: .7vmin solid var(--gg-gold, var(--q-secondary, #888)); outline-offset: -.7vmin; }
     @media (orientation: portrait) {
       #background-picker header { grid-template-columns: auto 1fr; }
+    }
+    #gallery-toolbar .action-buttons .action-buttons { order: 2; } /* Retake stays last */
+    #change-background { order: 1; }
+    #background-wait {
+      position: fixed; inset: 0; z-index: 7000; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / 55%);
+    }
+    #background-wait div {
+      padding: 4vmin 6vmin; border-radius: 2.4vmin; font: 400 5vmin/1.3 "Playfair Display", serif; color: var(--gg-bronze, #222); background: var(--gg-cream, #fff);
     }`;
   document.head.append(style);
 
@@ -49,7 +58,8 @@
   };
 
   // Resolves to a file name, to '' for the real background or to null if the guest went back.
-  const choose = (backgrounds, mirror) => new Promise((resolve) => {
+  // A photo is shown behind the scenes instead of the live preview if its address is given.
+  const choose = (backgrounds, mirror, photo) => new Promise((resolve) => {
     let timer;
     const done = (choice) => {
       clearTimeout(timer);
@@ -105,7 +115,7 @@
     const header = element('header', {},
       button('back', null, 'Back'), element('h1', { textContent: 'Where do you want to be?' }));
 
-    const preview = element('img', { className: mirror ? 'preview mirror' : 'preview', src: '/api/aquisition/stream.mjpg', alt: '' });
+    const preview = element('img', { className: mirror && !photo ? 'preview mirror' : 'preview', src: photo ?? '/api/aquisition/stream.mjpg', alt: '' });
     preview.addEventListener('error', () => preview.remove()); // no live preview, the scenes work without it
 
     const picker = element('div', { id: 'background-picker' }, preview, header, scenes);
@@ -118,6 +128,78 @@
     restartTimer();
   });
 
+  const getBackgrounds = async () => {
+    const response = await originalFetch('/api/backgrounds');
+    return response.ok ? response.json() : { actions: [], backgrounds: [] };
+  };
+
+  const wait = (milliseconds) => new Promise((resolve) => { setTimeout(resolve, milliseconds); });
+
+  const changeBackground = async (id) => {
+    if (open) return;
+    open = true;
+    const text = element('div', { textContent: 'Changing the background…' });
+    const message = element('div', { id: 'background-wait' }, text);
+    const blockKeys = (event) => event.stopImmediatePropagation();
+    try {
+      const { backgrounds } = await getBackgrounds();
+      const choice = await choose(backgrounds, false, `/media/preview/${id}?v=${Date.now()}`);
+      if (choice === null) return;
+
+      window.addEventListener('keydown', blockKeys, true);
+      window.addEventListener('keyup', blockKeys, true);
+      document.body.append(message);
+      const response = await originalFetch(`/api/backgrounds/change/${id}?background=${encodeURIComponent(choice)}`, { method: 'POST' });
+      if (!response.ok) throw new Error(`${response.status}`);
+    } catch (error) {
+      console.warn('could not change the background', error);
+      text.textContent = "Sorry, that didn't work. Your photo is unchanged.";
+      document.body.append(message);
+      await wait(4000);
+    } finally {
+      window.removeEventListener('keydown', blockKeys, true);
+      window.removeEventListener('keyup', blockKeys, true);
+      message.remove();
+      open = false;
+    }
+  };
+
+  // Only for the photo just taken: in the gallery, the address does not tell which photo is shown.
+  let checked = null;
+  let changeable = false;
+  const showButton = () => {
+    const id = location.hash.match(/^#\/itempresenter\/([^/?]+)/)?.[1] ?? null;
+    if (id !== checked) {
+      checked = id;
+      changeable = false;
+      if (id) {
+        Promise.all([getBackgrounds(), originalFetch(`/api/mediacollection/${id}`).then((response) => response.json())]).then(([{ backgrounds }, item]) => {
+          if (checked !== id) return;
+          changeable = backgrounds.length > 0 && ['image', 'collage'].includes(item.media_type);
+          showButton();
+        }).catch((error) => console.warn('could not offer to change the background', error));
+      }
+    }
+
+    const old = document.getElementById('change-background');
+    const deleteButton = document.querySelector('#gallery-toolbar .action-button-delete');
+    if (!changeable || !deleteButton) {
+      old?.remove();
+      return;
+    }
+    if (old?.parentElement === deleteButton.parentElement) return;
+    old?.remove();
+
+    const button = deleteButton.cloneNode(true); // looks like the buttons of the app
+    button.id = 'change-background';
+    button.classList.remove('action-button-delete');
+    button.querySelector('.q-icon').textContent = 'landscape';
+    button.querySelector('.block').textContent = 'Background';
+    button.addEventListener('click', () => changeBackground(checked));
+    deleteButton.parentElement.append(button);
+  };
+  new MutationObserver(showButton).observe(document.body, { childList: true, subtree: true });
+
   window.fetch = async (input, init) => {
     const match = typeof input === 'string' && input.match(/^\/api\/actions\/([^/?]+)$/);
     if (!match) return originalFetch(input, init);
@@ -126,8 +208,7 @@
     open = true;
     let choice = '';
     try {
-      const response = await originalFetch('/api/backgrounds');
-      const { actions, backgrounds, mirror } = response.ok ? await response.json() : { actions: [], backgrounds: [] };
+      const { actions, backgrounds, mirror } = await getBackgrounds();
       if (backgrounds.length && actions.includes(decodeURIComponent(match[1]))) choice = await choose(backgrounds, mirror);
     } catch (error) {
       console.warn('could not offer backgrounds, taking the photo without', error);
