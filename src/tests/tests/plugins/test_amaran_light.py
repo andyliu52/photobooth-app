@@ -309,3 +309,25 @@ def test_short_countdown_does_not_fade(plugin: AmaranLight, desktop: FakeAmaranD
 
     assert wait_until(lambda: len(desktop.intensities) == 2)
     assert desktop.intensities == [100, 600]
+
+
+def test_repeats_off_until_used_again(
+    plugin: AmaranLight, desktop: FakeAmaranDesktop, since_touch: dict[str, float | None], monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(amaran_light_module, "REPEAT_OFF_INTERVAL", 0.3)
+    since_touch["seconds"] = 1000
+    plugin._config.common.turn_off_after = 60
+    plugin.start()
+    _unused_since(plugin, 1000)
+
+    def off_commands() -> int:
+        return sum(args == {"sleep": True} for action, _, args in desktop.commands if action == "set_sleep")
+
+    assert wait_until(lambda: off_commands() >= 3)
+
+    since_touch["seconds"] = 0
+    assert wait_until(lambda: desktop.intensities[-1:] == [100])
+    count, brightness_commands = off_commands(), len(desktop.intensities)
+    time.sleep(0.7)
+    assert off_commands() == count
+    assert len(desktop.intensities) == brightness_commands  # only off is repeated

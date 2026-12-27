@@ -19,6 +19,10 @@ REQUEST_TIMEOUT = 4
 COMMAND_INTERVAL = 0.25  # a light processes one command every 200ms, if there are more only the last one is applied
 FADE_MARGIN = 0.5  # the fade ends this many seconds before the capture, so the camera can adapt to the final brightness
 
+# amaran Desktop may confirm a command that did not reach the light by Bluetooth. A lost "off" would leave the light on
+# until the booth is used again, so it is repeated.
+REPEAT_OFF_INTERVAL = 30
+
 
 class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
     def __init__(self):
@@ -38,6 +42,7 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
 
         # the brightness that was sent to the light last, 0 if turned off, None if nothing was sent on this connection yet.
         self._applied_brightness: float | None = None
+        self._applied_at: float = 0.0
 
     def __str__(self):
         return f"Amaran Light ({self._config.common.light_name})"
@@ -125,9 +130,14 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
 
         while not self._stop_event.is_set():
             brightness = self._wanted_brightness()
-            if brightness != self._applied_brightness:
+            changed = brightness != self._applied_brightness
+            repeat_off = brightness == 0 and time.monotonic() - self._applied_at >= REPEAT_OFF_INTERVAL
+            if changed or repeat_off:
                 self._apply_brightness(brightness)
+                if changed:  # the repetitions would only fill the log
+                    logger.debug(f"set amaran light to {brightness}%" if brightness else "turned amaran light off")
                 self._applied_brightness = brightness
+                self._applied_at = time.monotonic()
                 continue
 
             # The app pushes events that need to be consumed. This also detects if the app was closed.
@@ -140,7 +150,6 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
         if percent == 0:
             self._request("set_sleep", {"sleep": True})
             self._stop_event.wait(COMMAND_INTERVAL)
-            logger.debug("turned amaran light off")
             return
 
         if self._request("get_sleep"):
@@ -149,8 +158,6 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
 
         self._request("set_intensity", {"intensity": round(percent * 10)})
         self._stop_event.wait(COMMAND_INTERVAL)
-
-        logger.debug(f"set amaran light to {percent}%")
 
     def _find_light(self, name: str) -> str:
         lights: dict[str, str] = {light["node_id"]: light.get("name") or "" for light in self._request("get_fixture_list") or []}
