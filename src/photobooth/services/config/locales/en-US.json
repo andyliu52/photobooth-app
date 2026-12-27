@@ -8,6 +8,8 @@
   "amaran_light.Common.idle_brightness.title": "Idle Brightness",
   "amaran_light.Common.light_name.description": "Name of the light as shown in amaran Desktop. A part of the name is enough if it matches only one light. Other lights are not changed.",
   "amaran_light.Common.light_name.title": "Light Name",
+  "amaran_light.Common.turn_off_after.description": "Turn the light off if the screen was not touched for this many seconds. The next touch turns it on again. It stays on during a job. 0 never turns it off. Mouse and keyboard count as touch. Touches are detected on Windows only, on other systems only jobs count.",
+  "amaran_light.Common.turn_off_after.title": "Turn Off After",
   "amaran_light.Common.url.description": "Address of the amaran Desktop app. The default is correct if it runs on the same computer.",
   "amaran_light.Common.url.title": "URL",
   "amaran_light._label": "Amaran Light",

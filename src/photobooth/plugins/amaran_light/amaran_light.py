@@ -1,6 +1,5 @@
 import json
 import logging
-import threading
 import time
 from contextlib import ExitStack
 from typing import Any
@@ -12,6 +11,7 @@ from ...utils.resilientservice import QuietCrashReporter, ResilientService
 from .. import hookimpl
 from ..base_plugin import BasePlugin
 from .config import AmaranLightConfig
+from .user_input import seconds_since_user_input
 
 logger = logging.getLogger(__name__)
 
@@ -30,9 +30,11 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
         self._ws_context: ExitStack = ExitStack()  # closes the connection
         self._node_id: str | None = None
 
-        # only the latest brightness matters, so there is no queue. It is kept while disconnected and applied on reconnect.
-        self._brightness: int = 0
-        self._brightness_changed: threading.Event = threading.Event()
+        self._job_running: bool = False
+        self._last_job_activity: float = time.monotonic()
+
+        # the brightness that was sent to the light last, 0 if turned off, None if nothing was sent on this connection yet.
+        self._applied_brightness: int | None = None
 
     def __str__(self):
         return f"Amaran Light ({self._config.common.light_name})"
@@ -45,7 +47,7 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
             logger.info("amaran light plugin disabled")
             return
 
-        self.set_brightness(self._config.common.idle_brightness)
+        self._set_job_running(False)
 
         super().start()
 
@@ -58,14 +60,30 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
     @hookimpl
     def sm_on_enter_state(self, source: State, target: State, event: Event):
         if target.id == "counting":
-            self.set_brightness(self._config.common.capture_brightness)
+            self._set_job_running(True)
         elif target.id == "finished":
-            self.set_brightness(self._config.common.idle_brightness)
+            self._set_job_running(False)
 
-    def set_brightness(self, percent: int):
+    def _set_job_running(self, running: bool):
         """Returns immediately, the service thread talks to the light so it cannot delay a capture."""
-        self._brightness = percent
-        self._brightness_changed.set()
+        self._last_job_activity = time.monotonic()
+        self._job_running = running
+
+    def _wanted_brightness(self) -> int:
+        """Brightness in percent, 0 turns the light off."""
+        if self._job_running:
+            return self._config.common.capture_brightness
+
+        turn_off_after = self._config.common.turn_off_after
+        if turn_off_after:
+            unused_for = time.monotonic() - self._last_job_activity
+            since_input = seconds_since_user_input()
+            if since_input is not None:
+                unused_for = min(unused_for, since_input)
+            if unused_for >= turn_off_after:
+                return 0
+
+        return self._config.common.idle_brightness
 
     def setup_resource(self):
         # the app usually runs on the same computer, so do not use a proxy that might be configured in the system.
@@ -78,8 +96,7 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
             raise
 
         logger.info(f"connected to amaran Desktop, using light {self._node_id}")
-
-        self._brightness_changed.set()
+        self._applied_brightness = None
 
     def teardown_resource(self):
         self._node_id = None
@@ -90,10 +107,10 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
         assert self._ws
 
         while not self._stop_event.is_set():
-            if self._brightness_changed.is_set():
-                # clear before reading: a change in the meantime sets it again and is applied in the next loop.
-                self._brightness_changed.clear()
-                self._apply_brightness(self._brightness)
+            brightness = self._wanted_brightness()
+            if brightness != self._applied_brightness:
+                self._apply_brightness(brightness)
+                self._applied_brightness = brightness
                 continue
 
             # The app pushes events that need to be consumed. This also detects if the app was closed.
@@ -103,6 +120,12 @@ class AmaranLight(ResilientService, BasePlugin[AmaranLightConfig]):
                 pass
 
     def _apply_brightness(self, percent: int):
+        if percent == 0:
+            self._request("set_sleep", {"sleep": True})
+            self._stop_event.wait(COMMAND_INTERVAL)
+            logger.debug("turned amaran light off")
+            return
+
         if self._request("get_sleep"):
             self._request("set_sleep", {"sleep": False})
             self._stop_event.wait(COMMAND_INTERVAL)
