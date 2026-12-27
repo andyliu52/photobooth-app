@@ -37,7 +37,8 @@ class Common(BaseModel):
         default=60,
         ge=0,
         le=100,
-        description="Brightness in percent from the start of the countdown until the job is finished.",
+        description="Brightness in percent for captures. The light fades to it during the first countdown of a job and stays there "
+        "until the job is finished.",
     )
     url: str = Field(
         default="ws://127.0.0.1:12345",
