@@ -2,11 +2,13 @@ import logging
 from pathlib import Path
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from .. import USERDATA_PATH
 
 logger = logging.getLogger(__name__)
+WEB_PATH = Path(__file__).parent.parent.parent.joinpath("web").resolve()
+
 static_router = APIRouter(tags=["static"])
 
 
@@ -23,8 +25,14 @@ def ui_private_css():
         return FileResponse(path=path, headers=headers)
 
 
+@static_router.get("/fullscreen-button.js")
+def fullscreen_button_js():
+    return FileResponse(path=WEB_PATH.joinpath("fullscreen-button.js"), headers={"Cache-Control": "no-cache"})
+
+
 @static_router.get("/")
 def index():
-    """Serve index.html with forced revalidation (ETag checked every time)."""
-    headers = {"Cache-Control": "no-cache"}
-    return FileResponse(path=Path(__file__).parent.parent.parent.joinpath("web/frontend", "index.html").resolve(), headers=headers)
+    """Serve index.html of the bundled frontend, plus the script that adds the full-screen button."""
+    html = WEB_PATH.joinpath("frontend", "index.html").read_text(encoding="utf-8")
+    html = html.replace("</body>", '<script src="/fullscreen-button.js"></script></body>')
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
