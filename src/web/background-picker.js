@@ -9,29 +9,35 @@
   const style = document.createElement('style');
   style.textContent = `
     #background-picker {
-      position: fixed; inset: 0; z-index: 7000; display: flex; flex-direction: column; gap: 3vmin; padding: 4vmin 5vmin;
-      font-family: inherit; color: var(--gg-bronze, #222); background: var(--gg-cream, #fff);
+      position: fixed; inset: 0; z-index: 7000; display: flex; flex-direction: column; gap: 2.4vmin; padding: 3vmin 4vmin;
+      font-family: inherit; color: var(--gg-bronze, #222); background: var(--gg-cream-dark, #ddd);
     }
-    #background-picker h1 {
-      margin: 0; text-align: center; letter-spacing: 0; font: 400 5.4vmin/1.2 "Playfair Display", serif;
-    }
+    #background-picker .preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    #background-picker .preview.mirror { transform: scaleX(-1); }
+    #background-picker header { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 2vmin; }
+    #background-picker h1, #background-picker header button { border-radius: 1.8vmin; background: var(--gg-cream, #fff); }
+    #background-picker h1 { margin: 0; padding: 1vmin 4vmin; text-align: center; letter-spacing: 0; font: 400 4.6vmin/1.3 "Playfair Display", serif; }
+    #background-picker header button { justify-self: start; padding: 1.7vmin 3.4vmin; font-size: 2.8vmin; font-weight: 500; line-height: 1.2; }
+    #background-picker header button:last-child { justify-self: end; }
     #background-picker .scenes {
-      flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 2.4vmin; align-content: safe center; justify-content: center;
-      max-width: calc((var(--columns) * (var(--tile) + 2.4) - 2) * 1vmin); align-self: center;
+      position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; align-self: center;
+      display: flex; flex-wrap: wrap; gap: 3vmin; align-content: safe center; justify-content: center;
+      width: calc((var(--columns) * (var(--tile) + 3) - 2.8) * 1vmin);
     }
-    #background-picker button { font: inherit; color: inherit; cursor: pointer; border: 0; touch-action: manipulation; }
+    #background-picker button { font-family: inherit; color: inherit; cursor: pointer; border: 0; touch-action: manipulation; }
     #background-picker .scene {
-      width: calc(var(--tile) * 1vmin); display: flex; flex-direction: column; padding: 0; overflow: hidden; border-radius: 1.8vmin;
-      color: var(--gg-cream, #fff); background: var(--gg-bronze, var(--q-primary, #333));
+      position: relative; width: calc(var(--tile) * 1vmin); aspect-ratio: 3/2; padding: 0; overflow: hidden; border-radius: 1.8vmin;
+      color: #fff; background: var(--gg-bronze, #333); box-shadow: 0 .4vmin 1.6vmin rgb(0 0 0 / 35%);
     }
-    #background-picker .scene img, #background-picker .scene .none { width: 100%; aspect-ratio: 3/2; object-fit: cover; display: block; }
-    #background-picker .scene .none { display: flex; align-items: center; justify-content: center; background: var(--gg-cream-dark, #ddd); }
-    #background-picker .none svg { width: 26%; fill: none; stroke: var(--gg-bronze, #333); stroke-width: 1.5; }
-    #background-picker .scene span { padding: 1.5vmin 1vmin; font-size: 2.8vmin; font-weight: 500; line-height: 1.2; }
-    #background-picker .scene:active { outline: .7vmin solid var(--gg-gold, var(--q-secondary, #888)); }
-    #background-picker .back {
-      align-self: center; min-width: 32vmin; padding: 1.8vmin 4vmin; font-size: 2.8vmin; border-radius: 1.8vmin;
-      background: transparent; border: 2px solid currentColor;
+    #background-picker .scene img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #background-picker .scene span {
+      position: absolute; inset: auto 0 0; padding: 3.4vmin 1vmin 1vmin; font-size: 2.8vmin; font-weight: 500; line-height: 1.2;
+      background: linear-gradient(transparent, rgb(0 0 0 / 70%));
+    }
+    #background-picker button:active { outline: .7vmin solid var(--gg-gold, var(--q-secondary, #888)); outline-offset: -.7vmin; }
+    @media (orientation: portrait) {
+      #background-picker header { grid-template-columns: 1fr 1fr; }
+      #background-picker h1 { grid-area: 1 / 1 / 2 / 3; }
     }`;
   document.head.append(style);
 
@@ -42,12 +48,13 @@
   };
 
   // Resolves to a file name, to '' for the real background or to null if the guest went back.
-  const choose = (backgrounds) => new Promise((resolve) => {
+  const choose = (backgrounds, mirror) => new Promise((resolve) => {
     let timer;
     const done = (choice) => {
       clearTimeout(timer);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keyup', blockKeys, true);
+      preview.src = ''; // otherwise the browser keeps the stream open
       picker.remove();
       resolve(choice);
     };
@@ -61,42 +68,42 @@
       if (event.key === 'Escape') done(null);
     };
 
-    const scene = (title, picture, choice) => {
-      const button = element('button', { type: 'button', className: 'scene' }, picture, element('span', { textContent: title }));
-      button.addEventListener('click', () => done(choice));
-      return button;
+    const button = (className, choice, ...children) => {
+      const node = element('button', { type: 'button', className }, ...children);
+      node.addEventListener('click', () => done(choice));
+      return node;
     };
 
-    const none = element('div', { className: 'none' });
-    none.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
-
-    const tiles = [scene('Right here', none, '')];
-    for (const { file, title, version } of backgrounds) {
+    const tiles = backgrounds.map(({ file, title, version }) => {
       const src = `/api/backgrounds/${encodeURIComponent(file)}/thumbnail?v=${version}`;
-      tiles.push(scene(title, element('img', { src, alt: '', draggable: false }), file));
-    }
+      return button('scene', file, element('img', { src, alt: '', draggable: false }), element('span', { textContent: title }));
+    });
 
-    // Largest tiles that still show every scene at once. With very many scenes the list scrolls.
+    // Largest tiles that still show every scene at once, 12 of them as 4x3 or 3x4. With more scenes the list scrolls.
     const landscape = innerWidth > innerHeight;
     const vmin = Math.min(innerWidth, innerHeight) / 100;
+    const maxColumns = landscape ? 4 : 3;
+    const headerHeight = landscape ? 18 : 26;
     let columns = 1;
     let tile = 0;
-    for (let count = 1; count <= Math.min(tiles.length, landscape ? 6 : 3); count++) {
-      const rows = Math.ceil(tiles.length / count);
-      const byWidth = (innerWidth / vmin - 10 - 2.4 * (count - 1)) / count;
-      const byHeight = ((innerHeight / vmin - 34 - 2.4 * (rows - 1)) / rows - 6.5) * 1.5;
-      const size = Math.min(byWidth, byHeight, 62);
+    for (let count = tiles.length < 12 ? 1 : maxColumns; count <= Math.min(tiles.length, maxColumns); count++) {
+      const rows = Math.min(Math.ceil(tiles.length / count), 12 / maxColumns);
+      const byWidth = (innerWidth / vmin - 8 - 3 * (count - 1)) / count;
+      const byHeight = ((innerHeight / vmin - headerHeight - 3 * (rows - 1)) / rows) * 1.5;
+      const size = Math.min(byWidth, byHeight, 50);
       if (size > tile) [columns, tile] = [count, size];
     }
-    if (tile < 26) [columns, tile] = landscape ? [5, 30] : [3, 28];
 
     const scenes = element('div', { className: 'scenes' }, ...tiles);
     scenes.style.setProperty('--columns', columns);
     scenes.style.setProperty('--tile', tile);
-    const back = element('button', { type: 'button', className: 'back', textContent: 'Back' });
-    back.addEventListener('click', () => done(null));
+    const header = element('header', {},
+      button('back', null, 'Back'), element('h1', { textContent: 'Where do you want to be?' }), button('none', '', 'No background'));
 
-    const picker = element('div', { id: 'background-picker' }, element('h1', { textContent: 'Where do you want to be?' }), scenes, back);
+    const preview = element('img', { className: mirror ? 'preview mirror' : 'preview', src: '/api/aquisition/stream.mjpg', alt: '' });
+    preview.addEventListener('error', () => preview.remove()); // no live preview, the scenes work without it
+
+    const picker = element('div', { id: 'background-picker' }, preview, header, scenes);
     picker.setAttribute('role', 'dialog');
     picker.addEventListener('pointerdown', restartTimer);
     scenes.addEventListener('scroll', restartTimer);
@@ -115,8 +122,8 @@
     let choice = '';
     try {
       const response = await originalFetch('/api/backgrounds');
-      const { actions, backgrounds } = response.ok ? await response.json() : { actions: [], backgrounds: [] };
-      if (backgrounds.length && actions.includes(decodeURIComponent(match[1]))) choice = await choose(backgrounds);
+      const { actions, backgrounds, mirror } = response.ok ? await response.json() : { actions: [], backgrounds: [] };
+      if (backgrounds.length && actions.includes(decodeURIComponent(match[1]))) choice = await choose(backgrounds, mirror);
     } catch (error) {
       console.warn('could not offer backgrounds, taking the photo without', error);
     } finally {

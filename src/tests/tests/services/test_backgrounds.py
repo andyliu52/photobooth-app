@@ -57,11 +57,12 @@ def test_with_background_does_not_change_the_configuration(scenes: Path):
 def test_api_list(client: TestClient):
     result = client.get("/backgrounds").json()
     assert [entry["title"] for entry in result["backgrounds"]] == ["broken", "farm", "Pool Front"]
+    assert result["mirror"] == appconfig.uisettings.livestream_mirror_effect
     assert appconfig.actions.collage[0].id in result["actions"]
     assert appconfig.actions.video[0].id not in result["actions"]
 
     with patch.object(appconfig.uisettings, "background_picker_enable", False):
-        assert client.get("/backgrounds").json() == {"actions": [], "backgrounds": []}
+        assert client.get("/backgrounds").json() == {"actions": [], "backgrounds": [], "mirror": False}
 
 
 def test_api_thumbnail(client: TestClient):

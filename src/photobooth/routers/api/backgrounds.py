@@ -19,11 +19,11 @@ THUMBNAIL_SIZE = (720, 480)
 def api_get_backgrounds():
     """Scenes to offer to guests and the actions that can use them."""
     if not appconfig.uisettings.background_picker_enable:
-        return {"actions": [], "backgrounds": []}
+        return {"actions": [], "backgrounds": [], "mirror": False}
 
     actions = [action.id for action in (*appconfig.actions.image, *appconfig.actions.collage) if supports_background(action)]
     backgrounds = [{"file": file.name, "title": file.stem.replace("_", " "), "version": file.stat().st_mtime_ns} for file in list_backgrounds()]
-    return {"actions": actions, "backgrounds": backgrounds}
+    return {"actions": actions, "backgrounds": backgrounds, "mirror": appconfig.uisettings.livestream_mirror_effect}
 
 
 @lru_cache(maxsize=64)
