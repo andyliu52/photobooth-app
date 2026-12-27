@@ -1,4 +1,5 @@
 import logging
+import os
 from importlib import resources
 from pathlib import Path
 from urllib.parse import quote
@@ -49,6 +50,12 @@ class Synchronizer(BasePlugin[SynchronizerConfig]):
         _immediate_sync_remotes: list[RemoteConfig] = [x for x in self._config.remotes if x and x.enable_immediate_sync and x.enabled]
         _full_sync_remotes: list[RemoteConfig] = [x for x in self._config.remotes if x and x.enable_regular_sync and x.enabled]
         _copy_sharepage_to_remotes = [x for x in self._config.remotes if x and x.enabled and x.enable_sharepage_sync]
+
+        if _log_file:
+            # RcloneApi has no parameters for these, but rclone also reads its options from the environment.
+            os.environ.setdefault("RCLONE_LOG_FILE_MAX_SIZE", "10M")
+            os.environ.setdefault("RCLONE_LOG_FILE_MAX_BACKUPS", "1")
+            os.environ.setdefault("RCLONE_LOG_FILE_MAX_AGE", "24h")
 
         self._rclone_client = RcloneApi(
             bind_gui=_bind_gui,

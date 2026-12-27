@@ -65,6 +65,89 @@ class ConsoleColorFormatter(logging.Formatter):
         return formatter.format(record)
 
 
+class RecentLogsFileHandler(logging.FileHandler):
+    """
+    Logging handler that keeps only the recent logs, also if the app runs for weeks without a restart.
+
+    A new file is started every hour or when the current file is full. That is also when old files are deleted.
+    Files are never renamed, because Windows refuses that while another program reads the log.
+    """
+
+    FILE_PATTERN = "photobooth_*.log"
+    MAX_AGE_S = 24 * 3600
+    MAX_FILE_AGE_S = 3600
+    MAX_FILE_BYTES = 5 * 1024**2
+    MAX_TOTAL_BYTES = 50 * 1024**2
+
+    def __init__(self, log_dir: Path):
+        self._log_dir = log_dir
+        self._file_started = time.time()
+        super().__init__(filename=self._new_filename(), mode="a", encoding="utf-8", delay=True)
+
+        # Includes the logs of other programs like rclone. This is safe only now, while they are not running yet.
+        self.remove_old_logs("*.log")
+
+    def emit(self, record: logging.LogRecord):
+        try:
+            if self._is_file_finished():
+                self._start_new_file()
+        except Exception:
+            self.handleError(record)
+
+        super().emit(record)
+
+    def _new_filename(self) -> Path:
+        return self._log_dir / f"photobooth_{datetime.now().astimezone().strftime('%Y%m%d_%H%M%S')}.log"
+
+    def _is_file_finished(self) -> bool:
+        if time.time() - self._file_started >= self.MAX_FILE_AGE_S:
+            return True
+
+        return self.stream is not None and os.fstat(self.stream.fileno()).st_size >= self.MAX_FILE_BYTES
+
+    def _start_new_file(self):
+        if self.stream:
+            self.stream.close()
+            self.stream = None  # emit opens the new file, same as with delay=True
+
+        self.baseFilename = os.path.abspath(self._new_filename())
+        self._file_started = time.time()
+
+        self.remove_old_logs(self.FILE_PATTERN)
+
+    def remove_old_logs(self, pattern: str):
+        """delete logs that are too old, then the oldest logs of the app until the rest is within the size limit"""
+
+        for path, stat in self._finished_logs(pattern):
+            if stat.st_mtime < time.time() - self.MAX_AGE_S:
+                self._remove(path)
+
+        # the file that is started now can also grow to the maximum
+        total_bytes = self.MAX_FILE_BYTES
+        for path, stat in sorted(self._finished_logs(self.FILE_PATTERN), key=lambda log: log[1].st_mtime, reverse=True):
+            total_bytes += stat.st_size
+            if total_bytes > self.MAX_TOTAL_BYTES:
+                self._remove(path)
+
+    def _finished_logs(self, pattern: str) -> list[tuple[Path, os.stat_result]]:
+        logs = []
+        for path in self._log_dir.glob(pattern):
+            try:
+                if path.is_file() and os.path.abspath(path) != self.baseFilename:
+                    logs.append((path, path.stat()))
+            except OSError:
+                pass  # deleted in the meantime
+
+        return logs
+
+    @staticmethod
+    def _remove(path: Path):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass  # Windows does not delete files that are open in another program. The next cleanup tries again.
+
+
 class LoggingService(BaseService):
     """_summary_"""
 
@@ -74,9 +157,6 @@ class LoggingService(BaseService):
         super().__init__()
 
         log_formatter = logging.Formatter(fmt=fmt)
-
-        # filename per day to log to
-        logfile = Path(LOG_PATH, f"photobooth_{datetime.now().astimezone().strftime('%Y%m%d')}.log")
 
         ## basic configuration
         # latest basicConfig adds a streamHandler output to console if not automatically called
@@ -104,7 +184,7 @@ class LoggingService(BaseService):
                 stream_handler.setFormatter(ConsoleColorFormatter())
                 break
 
-        self.file_handler = logging.FileHandler(filename=logfile, mode="a", encoding="utf-8", delay=True)
+        self.file_handler = RecentLogsFileHandler(Path(LOG_PATH))
         self.file_handler.setFormatter(log_formatter)
 
         # create rotatingFileHandler
@@ -123,8 +203,6 @@ class LoggingService(BaseService):
         threading.excepthook = self._handle_threading_exception
         # no solution to handle exceptions in sep processes yet...
 
-        self.remove_old_logs()
-
     def start(self):
         super().start()
         super().started()
@@ -132,18 +210,6 @@ class LoggingService(BaseService):
     def stop(self):
         super().stop()
         super().stopped()
-
-    def remove_old_logs(self):
-        DAYS = 7
-        critical_time = DAYS * 86400  # 7 days
-
-        now = time.time()
-
-        for item in Path(LOG_PATH).glob("*.log"):
-            if item.is_file():
-                if item.stat().st_mtime < (now - critical_time):
-                    logging.info(f"deleting logfile older than {DAYS} days: {item}")
-                    os.remove(item)
 
     def other_loggers(self):
         """mute some logger by rasing their log level"""
