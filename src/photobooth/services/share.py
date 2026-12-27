@@ -49,8 +49,8 @@ class ShareService(BaseService):
             raise UnknownActionError(action_id)
 
         with self._action_locks.setdefault(action_id, Lock()):
-            with payment_service.paid_prints(mediaitem, self._count_copies(action_config, parameters)):
-                self._share(mediaitem, action_config, parameters)
+            with payment_service.paid_prints(mediaitem, self._count_copies(action_config, parameters)) as really_print:
+                self._share(mediaitem, action_config, parameters, really_print)
 
     @staticmethod
     def _count_copies(action_config: ShareConfigurationSet, parameters: dict[str, str] | None) -> int:
@@ -60,7 +60,7 @@ class ShareService(BaseService):
         except ValueError:
             return 1  # not a number, so it is refused before anything is printed
 
-    def _share(self, mediaitem: Mediaitem, action_config: ShareConfigurationSet, parameters: dict[str, str] | None):
+    def _share(self, mediaitem: Mediaitem, action_config: ShareConfigurationSet, parameters: dict[str, str] | None, really_print: bool = True):
         action_id = action_config.id
         if not appconfig.share.sharing_enabled:
             sse_service.dispatch_event(SseEventTranslateableFrontendNotification(color="negative", message_key="share.service_disabled"))
@@ -211,6 +211,10 @@ class ShareService(BaseService):
                 spinner=True,
             )
         )
+
+        if not really_print:
+            logger.info("test of a paid session, the command is not executed")
+            return
 
         try:
             completed_process = subprocess.run(

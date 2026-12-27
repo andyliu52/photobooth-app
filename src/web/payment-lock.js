@@ -26,7 +26,7 @@
       gap: 2.4vmin; padding: 3vmin; text-align: center; background: var(--gg-cream, #fff);
     }
     #payment-lock .logo { font-size: 7vmin; min-height: 1em; }
-    #payment-lock h1, #payment-notice p { margin: 0; letter-spacing: 0; font: 400 5.4vmin/1.25 "Playfair Display", serif; }
+    #payment-lock h1, #payment-notice p:first-child { margin: 0; letter-spacing: 0; font: 400 5.4vmin/1.25 "Playfair Display", serif; }
     #payment-lock p { margin: 0; font-size: 3vmin; line-height: 1.35; }
     #payment-lock .code {
       display: flex; align-items: center; justify-content: center; width: 62vmin; height: 11vmin; border-radius: 1.8vmin;
@@ -51,7 +51,7 @@
     #payment-bar button { padding: 1.7vmin 3vmin; }
     /* not during the countdown, when the start screen has no text */
     body:not(:has(#frontpage_text, #gallery-toolbar)) #payment-bar:not(.warning) { display: none; }
-    #payment-bar.warning { left: 50%; top: 2.4vmin; bottom: auto; transform: translateX(-50%); white-space: nowrap; z-index: 7500; color: var(--gg-cream, #fff); background: var(--gg-bronze, #333); font-size: 4vmin; }
+    #payment-bar.warning { left: 50%; top: 2.4vmin; bottom: auto; transform: translateX(-50%); white-space: nowrap; z-index: 7700; color: var(--gg-cream, #fff); background: var(--gg-bronze, #333); font-size: 4vmin; }
     #payment-bar.warning button { display: none; }
     #payment-bar.warning { padding: 2.4vmin 3vmin; }
     #payment-notice { position: fixed; inset: 0; z-index: 7600; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / 55%); }
@@ -59,7 +59,14 @@
       display: flex; flex-direction: column; align-items: center; gap: 4vmin; max-width: 90vmin; padding: 5vmin; text-align: center;
       border-radius: 2.4vmin; background: var(--gg-cream, #fff);
     }
+    #payment-notice p { margin: 0; font-size: 3.4vmin; line-height: 1.4; white-space: pre-line; }
+    #payment-notice footer { display: flex; flex-direction: row-reverse; gap: 2.4vmin; }
     #payment-notice button { padding: 2vmin 6vmin; font-size: 3vmin; }
+    #payment-notice button.second { color: inherit; background: var(--gg-cream-dark, #ddd); }
+    #payment-test {
+      position: fixed; right: 0; top: 0; z-index: 7700; padding: 1vmin 2.4vmin; pointer-events: none; border-radius: 0 0 0 1.8vmin;
+      font-size: 2.6vmin; font-weight: 600; line-height: 1.3; font-family: inherit; color: #fff; background: #b3261e;
+    }
     @media (orientation: portrait) { #payment-lock .keys { gap: 1vmin; } #payment-lock .keys div { gap: 1vmin; } }`;
   document.head.append(style);
 
@@ -128,6 +135,7 @@
         code = '';
         await openLatestPhoto(answer);
         show(answer);
+        confirmPurchase();
       } else {
         code = '';
         text = typeof answer.detail === 'string' ? answer.detail : 'Something went wrong. Please ask our staff for help.';
@@ -161,23 +169,63 @@
   // --- open session ---
 
   const barText = element('span');
-  const bar = element('div', { id: 'payment-bar' }, barText, button("I'm done", async () => { await post('lock'); refresh(); }));
+  const bar = element('div', { id: 'payment-bar' }, barText, button("I'm done", () => finish()));
+  const testLabel = element('div', { id: 'payment-test', textContent: 'TEST: nothing is printed' });
+  const lockNow = async () => { await post('lock'); await refresh(); };
+  const count = (number, one) => `${number} ${one}${number === 1 ? '' : 's'}`;
 
   const describe = () => {
     if (status.override) return 'Opened by staff';
     const id = location.hash.match(/^#\/itempresenter\/([^/?]+)/)?.[1];
     const size = status.photos[id];
     const sizes = size ? [size] : ['standard', 'large'];
-    const sum = (what) => sizes.reduce((total, name) => total + status[name][what], 0);
-    const prints = size ? sum('prints') : Math.max(...sizes.map((name) => status[name].prints));
-    return `Prints left: ${prints}  ·  Photos left: ${sum('tries')}`;
+    const tries = sizes.reduce((total, name) => total + status[name].tries, 0);
+    return `Prints left: ${size ? status[size].prints : status.prints_left}  ·  Photos left: ${tries}`;
   };
 
-  const notice = (text) => {
+  // The first of the buttons, given as [text, action], is the suggested one.
+  const dialog = (title, text, ...buttons) => {
     document.getElementById('payment-notice')?.remove();
-    const node = element('div', { id: 'payment-notice' }, element('div', {}, element('p', { textContent: text }), button('OK', () => node.remove())));
+    const node = element('div', { id: 'payment-notice' }, element('div', {}, element('p', { textContent: title }), ...(text ? [element('p', { textContent: text })] : []),
+      element('footer', {}, ...buttons.map(([label, action], index) => button(label, () => { node.remove(); action?.(); }, index ? 'second' : '')))));
+    node.firstChild.setAttribute('role', 'dialog');
     document.body.append(node);
+    return node;
+  };
+  const notice = (title, text) => {
+    const node = dialog(title, text, ['OK']);
     setTimeout(() => node.remove(), NOTICE_CLOSES_AFTER);
+  };
+
+  const confirmPurchase = () => {
+    if (status.locked || status.override || inAdmin()) return;
+    if (Object.keys(status.photos).length) {
+      dialog('Welcome back!', `You have ${count(status.prints_left, 'print')} left.`, ['Continue']);
+      return;
+    }
+    const { standard, large, extra } = status.bought;
+    const lines = [
+      standard && `${count(standard, 'photo session')} (4x6 or strips)`,
+      large && `${count(large, 'large photo session')} (6x8)`,
+      extra && count(extra, 'extra print'),
+    ].filter(Boolean);
+    if (lines.length > 1 || extra) lines.push(`${count(status.prints_left, 'print')} in total`);
+    dialog('You paid for', lines.join('\n'), ["That's right", null], ['Something is wrong', async () => {
+      await lockNow();
+      message.textContent = 'Please ask our staff for help. Nothing on your receipt is used yet.';
+    }]);
+  };
+
+  const finish = () => {
+    if (status.override || !status.prints_left) return lockNow();
+    return dialog(`You still have ${count(status.prints_left, 'print')} left`, 'Print now, or type the same number again later.',
+      ['Keep going', null], ["I'm done", lockNow]);
+  };
+
+  const confirmPrint = (before) => {
+    if (status.locked || status.override || !(status.prints_left < before)) return;
+    const left = status.prints_left ? `You have ${count(status.prints_left, 'print')} left.` : 'That was your last print.';
+    notice(status.test ? 'Test: nothing was printed' : 'Your photo is printing!', left);
   };
 
   const show = (next) => {
@@ -186,10 +234,12 @@
     if (!status.enabled || inAdmin()) {
       lock.remove();
       bar.remove();
+      testLabel.remove();
       return;
     }
     if (status.locked) {
       bar.remove();
+      testLabel.remove();
       document.getElementById('payment-notice')?.remove();
       if (!lock.isConnected) {
         code = '';
@@ -205,6 +255,8 @@
     bar.classList.toggle('warning', warning);
     barText.textContent = warning ? `Still there? Touch the screen, or the booth locks in ${status.seconds_left} seconds.` : describe();
     if (!bar.isConnected) document.body.append(bar);
+    if (!status.test) testLabel.remove();
+    else if (!testLabel.isConnected) document.body.append(testLabel);
   };
 
   const refresh = async () => {
@@ -235,12 +287,13 @@
     const print = /^\/api\/share\/actions\//.test(input);
     if (!capture && !print) return nextFetch(input, init);
 
+    const before = status.prints_left;
     const response = await nextFetch(capture ? `/api/payment/check/${capture[1]}` : input, init);
     if (response.status === 402) {
       notice((await response.json()).detail);
       return new Response('"OK"'); // the guest knows already
     }
-    if (print) refresh();
+    if (print) refresh().then(() => confirmPrint(before));
     return capture ? nextFetch(input, init) : response;
   };
 

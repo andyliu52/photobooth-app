@@ -13,6 +13,7 @@
   ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; padding: 0; list-style: none; }
   li { padding: 8px; border: 1px solid #999; border-radius: 6px; font: 600 18px/1.3 ui-monospace, monospace; break-inside: avoid; }
   li::before { content: "☐ "; }
+  td { padding: 4px 20px 4px 0; } td:first-child { font: 600 18px/1.3 ui-monospace, monospace; }
   [hidden] { display: none !important; }
   @media print { .screen { display: none !important; } body { padding: 0; } }
 </style>
@@ -36,12 +37,24 @@
     <button id="delete" type="button">Cancel all unused codes</button>
   </div>
   <div id="codes"></div>
+  <section id="tests" class="screen">
+    <h2>Test codes</h2>
+    <div>Type one on the booth's lock screen to try a purchase without a sale. Everything works as for a customer, but nothing is printed.
+      A code goes on where you left it, and starts over once everything on it is used.</div>
+    <table><tbody id="testcodes"></tbody></table>
+    <button id="restart" type="button">Start all tests over</button> <span id="restarted" role="status"></span>
+  </section>
 </main>
 <script>
   const KINDS = {
     print: ['One more print', 'Reopens the last photo taken, for a print jam, a bad print or an extra print bought later.'],
     standard: ['Photo session', 'One 4x6 or one pair of strips. For when the receipt cannot be checked.'],
     large: ['Large photo session', 'One 6x8. For when the receipt cannot be checked.'],
+  };
+  const TESTS = {
+    standard: '1 photo session', standard_extra: '1 photo session and 2 extra prints', standard_two: '2 photo sessions',
+    large: '1 large photo session', large_extra: '1 large photo session and 2 extra prints', large_two: '2 large photo sessions',
+    both: '1 photo session, 1 large photo session and 1 extra print', used: 'A receipt that is used up', refunded: 'A refunded receipt',
   };
   const byId = (id) => document.getElementById(id);
   let token;
@@ -75,6 +88,15 @@
     const body = new URLSearchParams({ username: 'admin', password: byId('password').value });
     token = (await request('auth/token', { method: 'POST', body })).access_token;
     show(await request('payment/staffcodes'));
+    byId('testcodes').replaceChildren(...(await request('payment/testcodes')).map(({ code, case: name }) => {
+      const row = document.createElement('tr');
+      row.append(...[`${code.slice(0, 4)} ${code.slice(4)}`, TESTS[name] ?? name].map((textContent) => Object.assign(document.createElement('td'), { textContent })));
+      return row;
+    }));
+  }));
+  byId('restart').addEventListener('click', attempt(async () => {
+    await request('payment/testcodes/restart', { method: 'POST' });
+    byId('restarted').textContent = 'Done.';
   }));
   byId('create').addEventListener('submit', attempt(async () => {
     const body = JSON.stringify({ kind: byId('kind').value, count: Number(byId('count').value) });

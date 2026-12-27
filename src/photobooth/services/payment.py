@@ -41,6 +41,8 @@ WRONG_CODES_PAUSE = 60.0  # seconds
 MAX_NEW_CODES = 200
 OVERRIDE_PREFIX = "override:"
 OVERRIDE_AMOUNT = 1000  # practically unlimited
+TEST_PREFIX = "test:"
+TEST_CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # without 0, 1, I and O, which look alike
 
 Size = Literal["standard", "large"]
 StaffCodeKind = Literal["standard", "large", "print"]
@@ -51,7 +53,23 @@ ASK_STAFF = "Please ask our staff for help."
 LOCKED = "Please enter your receipt number first."
 NOT_FOUND = "We can't find that number. Please check it and try again."
 USED = "Everything on this receipt or code is used already. Want more? Ask at the register."
+REFUNDED = f"This receipt was refunded. {ASK_STAFF}"
 NO_MORE_PRINTS = "Want more prints? Ask at the register."
+
+# Test codes: photo sessions, large photo sessions and extra prints of the pretended purchase, or the reason to refuse it.
+TEST_CASES: dict[str, tuple[int, int, int] | str] = {
+    "standard": (1, 0, 0),
+    "standard_extra": (1, 0, 2),
+    "standard_two": (2, 0, 0),
+    "large": (0, 1, 0),
+    "large_extra": (0, 1, 2),
+    "large_two": (0, 2, 0),
+    "both": (1, 1, 1),
+    "used": USED,
+    "refunded": REFUNDED,
+}
+
+UNUSED_STAFF_CODE = (StaffCode.used_at.is_(None), StaffCode.kind.not_like(f"{TEST_PREFIX}%"))
 
 
 class UnlockError(Exception):
@@ -113,6 +131,10 @@ def _tries_left(order: PaidOrder, size: Size) -> int:
     return max(0, getattr(order, size) * (1 + appconfig.payment.retakes) - getattr(order, f"{size}_taken"))
 
 
+def _all_prints_left(order: PaidOrder) -> int:
+    return sum(_base_prints_left(order, size) for size in SIZES) + max(0, order.extra - order.extra_printed)
+
+
 def _is_used_up(order: PaidOrder) -> bool:
     return not any(_tries_left(order, size) or (size in order.photos.values() and _prints_left(order, size)) for size in SIZES)
 
@@ -167,6 +189,9 @@ class PaymentService:
                 "enabled": True,
                 "locked": False,
                 "override": order.key.startswith(OVERRIDE_PREFIX),
+                "test": order.key.startswith(TEST_PREFIX),
+                "bought": {"standard": order.standard, "large": order.large, "extra": order.extra},
+                "prints_left": _all_prints_left(order),
                 "seconds_left": round(self._seconds_left()),
                 "large_action_id": appconfig.payment.large_action_id,
                 "photos": order.photos,
@@ -222,10 +247,10 @@ class PaymentService:
             logger.error(f"could not count the photo for the paid session, error: {exc}")
 
     @contextmanager
-    def paid_prints(self, mediaitem: Mediaitem, copies: int) -> Generator[None]:
-        """Check that the prints are paid for, and count them if the block does not raise."""
+    def paid_prints(self, mediaitem: Mediaitem, copies: int) -> Generator[bool]:
+        """Check that the prints are paid for, and count them if the block does not raise. Yields False for a test, which must not print."""
         if not appconfig.payment.enabled:
-            yield
+            yield True
             return
 
         with self._lock:
@@ -244,7 +269,7 @@ class PaymentService:
                 key = order.key
                 self._last_touch = time.monotonic()
 
-            yield
+            yield not key.startswith(TEST_PREFIX)
 
             with Session(engine) as session, session.begin():
                 order = session.get_one(PaidOrder, key)
@@ -269,6 +294,8 @@ class PaymentService:
                 override = load_override_code()
                 if override and secrets.compare_digest(code.encode(), override.encode()):
                     self._unlock_override()
+                elif self._unlock_test(code):
+                    pass
                 elif re.fullmatch(r"[0-9]{8}", code):
                     self._unlock_staff_code(code)
                 elif re.fullmatch(r"[0-9A-Z]{4}", code):
@@ -291,6 +318,28 @@ class PaymentService:
             session.add(order)
             self._open(order)
 
+    def _unlock_test(self, code: str) -> bool:
+        """Test codes behave like a receipt, but nothing is printed and they start over once they are used up."""
+        with self._lock, Session(engine) as session, session.begin():
+            test_code = session.get(StaffCode, code)
+            if test_code is None or not test_code.kind.startswith(TEST_PREFIX):
+                return False
+            case = TEST_CASES.get(test_code.kind.removeprefix(TEST_PREFIX), NOT_FOUND)
+            if isinstance(case, str):
+                raise UnlockError(case)
+
+            order = session.get(PaidOrder, f"{TEST_PREFIX}{code}")
+            if order and _is_used_up(order):
+                session.delete(order)
+                session.flush()
+                order = None
+            if order is None:
+                standard, large, extra = case
+                order = _new_order(f"{TEST_PREFIX}{code}", standard=standard, large=large, extra=extra)
+                session.add(order)
+            self._open(order)
+        return True
+
     def _unlock_staff_code(self, code: str):
         with self._lock, Session(engine) as session, session.begin():
             staff_code = session.get(StaffCode, code)
@@ -300,7 +349,8 @@ class PaymentService:
             if staff_code.kind == "print":
                 if staff_code.used_at:
                     raise UnlockError("This code is used already.")
-                order = session.scalars(select(PaidOrder).where(PaidOrder.opened_at.is_not(None)).order_by(PaidOrder.opened_at.desc())).first()
+                statement = select(PaidOrder).where(PaidOrder.opened_at.is_not(None), PaidOrder.key.not_like(f"{TEST_PREFIX}%"))
+                order = session.scalars(statement.order_by(PaidOrder.opened_at.desc()).limit(1)).first()
                 if order is None or not order.photos:
                     raise UnlockError(f"There is no photo to print again. {ASK_STAFF}")
                 order.extra += 1
@@ -366,7 +416,7 @@ class PaymentService:
                 return None
 
             if result == "refunded":
-                raise UnlockError(f"This receipt was refunded. {ASK_STAFF}")
+                raise UnlockError(REFUNDED)
             if result == "no_session":
                 raise UnlockError(f"There is no photo session on this receipt. {ASK_STAFF}", wrong_code=True)
             if result != "not_found":  # ambiguous
@@ -388,13 +438,31 @@ class PaymentService:
     def list_staff_codes(self) -> list[dict]:
         """The codes that are not used yet."""
         with Session(engine) as session:
-            statement = select(StaffCode).where(StaffCode.used_at.is_(None)).order_by(StaffCode.created_at, StaffCode.code)
+            statement = select(StaffCode).where(*UNUSED_STAFF_CODE).order_by(StaffCode.created_at, StaffCode.code)
             return [{"code": c.code, "kind": c.kind, "created_at": c.created_at} for c in session.scalars(statement)]
 
     def delete_unused_staff_codes(self):
         """For a lost sheet."""
         with Session(engine) as session, session.begin():
-            session.execute(delete(StaffCode).where(StaffCode.used_at.is_(None)))
+            session.execute(delete(StaffCode).where(*UNUSED_STAFF_CODE))
+
+    # --- test codes ---
+
+    def list_test_codes(self) -> list[dict]:
+        """One reusable code for each case, created when they are first needed. They are random because this repository is public."""
+        with self._lock, Session(engine) as session, session.begin():
+            codes = {c.kind: c.code for c in session.scalars(select(StaffCode).where(StaffCode.kind.startswith(TEST_PREFIX)))}
+            for kind in (f"{TEST_PREFIX}{case}" for case in TEST_CASES):
+                while kind not in codes:
+                    code = "TEST" + "".join(secrets.choice(TEST_CODE_LETTERS) for _ in range(4))
+                    if code not in codes.values():
+                        codes[kind] = code
+                        session.add(StaffCode(code=code, kind=kind))
+            return [{"code": codes[f"{TEST_PREFIX}{case}"], "case": case} for case in TEST_CASES]
+
+    def restart_tests(self):
+        with self._lock, Session(engine) as session, session.begin():
+            session.execute(delete(PaidOrder).where(PaidOrder.key.startswith(TEST_PREFIX)))
 
 
 def _new_order(key: str, receipt: str | None = None, standard: int = 0, large: int = 0, extra: int = 0) -> PaidOrder:

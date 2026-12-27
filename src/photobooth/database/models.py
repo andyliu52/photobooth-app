@@ -106,7 +106,7 @@ class PaidOrder(Base):
 
     __tablename__ = "paidorders"
 
-    key: Mapped[str] = mapped_column(String, primary_key=True)  # receipt:<order id> or staff:<code>
+    key: Mapped[str] = mapped_column(String, primary_key=True)  # receipt:<order id>, staff:<code>, override:<id> or test:<code>
     receipt: Mapped[str | None] = mapped_column(String, index=True, default=None)  # to open it again without internet
 
     standard: Mapped[int] = mapped_column(Integer, default=0)
@@ -130,6 +130,6 @@ class StaffCode(Base):
     __tablename__ = "staffcodes"
 
     code: Mapped[str] = mapped_column(String(8), primary_key=True)
-    kind: Mapped[str] = mapped_column(String)  # standard, large or print
+    kind: Mapped[str] = mapped_column(String)  # standard, large, print or test:<case>, which is reusable
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, server_default=func.now())
     used_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
